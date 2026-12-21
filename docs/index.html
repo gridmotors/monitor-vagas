@@ -98,6 +98,30 @@
   .ordem button { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px;
            padding: 5px 10px; font-family: inherit; font-size: 13px; cursor: pointer; }
   .ordem button.ativo { color: var(--ink); border-color: var(--ink); }
+  .quente { background: #d9572b; color: #fff; border-color: transparent; font-weight: 700; }
+  .cand input[type=datetime-local] { font-family: inherit; font-size: 16px; color: var(--ink); background: var(--card);
+               border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; flex: 1; min-width: 180px; }
+  .cand label { font-size: 13px; color: var(--muted); }
+  .link-msg { background: none; border: 0; color: var(--brand-2); font-family: inherit; font-size: 14px; font-weight: 600;
+              padding: 10px 0 0; cursor: pointer; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: grid; place-items: end center; z-index: 20; }
+  .modal > div { background: var(--card); width: 100%; max-width: 560px; border-radius: 20px 20px 0 0; padding: 20px 18px
+                 calc(env(safe-area-inset-bottom) + 18px); max-height: 90vh; overflow: auto; }
+  .modal h3 { font: 700 19px/1.2 Georgia, serif; margin-bottom: 10px; }
+  .modal textarea { width: 100%; min-height: 200px; font-family: inherit; font-size: 16px; padding: 12px; border-radius: 12px;
+                 border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .modal .acoes { flex-wrap: wrap; }
+  .form label { display: block; font-size: 14px; font-weight: 600; margin: 14px 0 6px; }
+  .form .ajuda { font-weight: 400; color: var(--muted); font-size: 12px; }
+  .form textarea, .form input[type=number] { width: 100%; font-family: inherit; font-size: 16px; padding: 10px 12px;
+                 border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .form textarea { min-height: 96px; }
+  .form .chk { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+  .form .dupla { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+  .botao { display: block; width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 12px; cursor: pointer;
+           background: var(--brand); color: var(--bg); font-family: inherit; font-size: 16px; font-weight: 600; text-align: center; }
+  .botao.sec { background: transparent; color: var(--ink); border: 1px solid var(--line); margin-top: 10px; }
+  .ok { color: var(--ok); font-size: 14px; margin-top: 10px; min-height: 20px; }
   /* dashboard */
   .kpis { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-bottom: 12px; }
   .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
@@ -151,20 +175,22 @@
     <button class="atualizar" id="btnAtualizar" aria-label="Atualizar">↻</button>
   </div>
   <nav id="abas">
-    <button data-aba="novas" class="ativo">Para ver<span class="qtd" id="q-novas"></span></button>
+    <button data-aba="painel" class="ativo">📊 Painel</button>
+    <button data-aba="novas">Para ver<span class="qtd" id="q-novas"></span></button>
     <button data-aba="favoritas">♥ Favoritas<span class="qtd" id="q-favoritas"></span></button>
     <button data-aba="candidaturas">Candidaturas<span class="qtd" id="q-candidaturas"></span></button>
     <button data-aba="recusadas">Recusadas<span class="qtd" id="q-recusadas"></span></button>
-    <button data-aba="painel">📊 Painel</button>
+    <button data-aba="ajustes">⚙️ Ajustes</button>
   </nav>
 </header>
 <main id="lista"></main>
+<div id="modal"></div>
 </div>
 
 <script>
 // ---- estado guardado neste aparelho (favoritas, candidaturas, recusadas) ----
 const CHAVE = "minhas-vagas-v2";
-let estado = { vagas: {}, ultimaVisita: null };
+let estado = { vagas: {}, ultimaVisita: null, pendentes: [], ajustes: null };
 try {
   const v2 = JSON.parse(localStorage.getItem(CHAVE) || "null");
   if (v2) estado = Object.assign(estado, v2);
@@ -178,9 +204,12 @@ try {
     }
   }
 } catch (e) {}
+estado.pendentes ||= [];
 const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) {} };
+let topicoSync = null, configSrv = {}, sincronizado = false, nomeUsuario = "";
+const NTFY = "https://ntfy.sh";
 
-let vagas = [], dias = {}, aba = "novas", visitaAnterior = estado.ultimaVisita, busca = "", ordem = "recentes", periodo = "dia";
+let vagas = [], dias = {}, aba = "painel", visitaAnterior = estado.ultimaVisita, busca = "", ordem = "recentes", periodo = "dia";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 const reg = id => (estado.vagas[id] ||= {});
@@ -206,10 +235,84 @@ const dataBR = iso => iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-
 function cor(n) { return n >= 80 ? "var(--ok)" : n >= 65 ? "var(--brand-2)" : "var(--warn)"; }
 
 // guarda uma cópia da vaga junto com a marcação, para o histórico não sumir
-function marcar(id, campos) {
+function marcar(id, campos, remover = []) {
   const v = vagas.find(x => x.id === id), r = reg(id);
-  if (v) r.vaga = { id: v.id, titulo: v.titulo, empresa: v.empresa, local: v.local, modelo: v.modelo, link: v.link, nota: v.nota, motivos: v.motivos, encontrada_em: v.encontrada_em };
+  if (v) r.vaga = { id: v.id, titulo: v.titulo, empresa: v.empresa, local: v.local, modelo: v.modelo, link: v.link, nota: v.nota, quente: v.quente, encontrada_em: v.encontrada_em };
   Object.assign(r, campos);
+  for (const k of remover) delete r[k];
+  if (r.obs && r.obs.length > 1500) r.obs = r.obs.slice(0, 1500);
+  r._t = Date.now();
+  enfileirar({ t: r._t, tipo: "vaga", id, dados: semT(r) });
+}
+const semT = r => { const c = { ...r }; delete c._t; return c; };
+
+// ---- sincronização entre aparelhos (mensagens criptografadas pelo ntfy) ----
+function enfileirar(d) {
+  estado.pendentes = estado.pendentes.filter(p => !(p.tipo === d.tipo && p.id === d.id));
+  estado.pendentes.push(d); salvar(); enviarPendentes();
+}
+async function cifrarDelta(d) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chave, new TextEncoder().encode(JSON.stringify(d)));
+  return JSON.stringify({ iv: paraB64(iv), ct: paraB64(ct) });
+}
+let enviando = false;
+async function enviarPendentes() {
+  if (enviando || !topicoSync || !chave) { statusSync(); return; }
+  enviando = true;
+  try {
+    while (estado.pendentes.length) {
+      const d = estado.pendentes[0];
+      const r = await fetch(NTFY, { method: "POST", body: JSON.stringify({ topic: topicoSync, message: await cifrarDelta(d) }) });
+      if (!r.ok) break;
+      estado.pendentes.shift(); salvar();
+    }
+  } catch (e) {} finally { enviando = false; statusSync(); }
+}
+function aplicarDelta(d) {
+  if (d.tipo === "vaga" && d.id) {
+    const l = estado.vagas[d.id];
+    if (!l || d.t >= (l._t || 0)) estado.vagas[d.id] = { ...d.dados, _t: d.t };
+  } else if (d.tipo === "ajustes") {
+    if (!estado.ajustes || d.t >= (estado.ajustes._t || 0)) estado.ajustes = { ...d.dados, _t: d.t };
+  }
+}
+async function sincronizar(dados) {
+  topicoSync = dados.sync_topico || null; configSrv = dados.config || {};
+  const srv = dados.marcacoes || {};
+  for (const [id, r] of Object.entries(srv)) { const l = estado.vagas[id]; if (!l || (r._t || 0) >= (l._t || 0)) estado.vagas[id] = r; }
+  if (dados.ajustes && (!estado.ajustes || (dados.ajustes._t || 0) >= (estado.ajustes._t || 0))) estado.ajustes = dados.ajustes;
+  const vistos = new Set();
+  if (topicoSync) {
+    try {
+      const r = await fetch(`${NTFY}/${encodeURIComponent(topicoSync)}/json?poll=1&since=${encodeURIComponent(dados.sync_ate || "12h")}`);
+      for (const linha of (await r.text()).split("\n")) {
+        try {
+          const msg = JSON.parse(linha); if (msg.event !== "message") continue;
+          const env = JSON.parse(msg.message);
+          const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(env.iv) }, chave, b64(env.ct));
+          const d = JSON.parse(new TextDecoder().decode(claro));
+          aplicarDelta(d); vistos.add(`${d.tipo}:${d.id || ""}:${d.t}`);
+        } catch (e) {}
+      }
+      sincronizado = true;
+    } catch (e) { sincronizado = false; }
+  }
+  // o que só existe neste aparelho (ou é mais novo aqui) e ainda não foi enviado: envia de novo
+  const pend = new Set(estado.pendentes.map(p => `${p.tipo}:${p.id || ""}`));
+  for (const [id, l] of Object.entries(estado.vagas)) {
+    const s = srv[id];
+    if ((!s || (l._t || 0) > (s._t || 0)) && !vistos.has(`vaga:${id}:${l._t}`) && !pend.has(`vaga:${id}`)) {
+      if (!l._t) l._t = Date.now();
+      estado.pendentes.push({ t: l._t, tipo: "vaga", id, dados: semT(l) });
+    }
+  }
+  salvar(); enviarPendentes();
+}
+function statusSync() {
+  const el = document.getElementById("sync"); if (!el) return;
+  el.textContent = estado.pendentes.length ? ` · ${estado.pendentes.length} alteração(ões) aguardando envio`
+                 : (topicoSync ? " · sincronizado ✓" : "");
 }
 
 // junta as vagas do servidor com as marcadas aqui que já saíram da lista
@@ -229,6 +332,8 @@ function card(v) {
     extra = `<div class="cand">
       <div class="linha"><span>Candidatura em <b>${esc(dataBR(r.candidatura_em))}</b></span>
         <select data-etapa="${esc(v.id)}" aria-label="Etapa do processo">${opts}</select></div>
+      <div class="linha" style="margin-top:8px"><label for="ent-${esc(v.id)}">Entrevista:</label>
+        <input type="datetime-local" id="ent-${esc(v.id)}" data-entrevista="${esc(v.id)}" value="${esc(r.entrevista || "")}"></div>
       <textarea data-obs="${esc(v.id)}" placeholder="Anotações (recrutador, data da entrevista, salário…)">${esc(r.obs || "")}</textarea>
     </div>`;
   } else if (st === "recusada") {
@@ -250,6 +355,7 @@ function card(v) {
       </div>
     </div>
     <div class="meta">
+      ${(v.quente || v.nota >= (cfg().nota_quente || 85)) ? `<span class="tag quente">🔥 Quente</span>` : ""}
       ${etiqueta}
       <span class="tag tempo">${esc(ha(v.encontrada_em))}</span>
       ${v.local ? `<span class="tag">${esc(v.local)}</span>` : ""}
@@ -261,6 +367,7 @@ function card(v) {
       <a class="abrir" href="${esc(v.link)}" target="_blank" rel="noopener">Abrir vaga</a>
       ${acoes}
     </div>
+    ${st !== "recusada" ? `<button class="link-msg" data-msg="${esc(v.id)}">✉️ Mensagem pronta para o RH</button>` : ""}
   </article>`;
 }
 
@@ -286,7 +393,8 @@ function render() {
   const g = grupos();
   for (const k in g) document.getElementById("q-" + k).textContent = g[k].length ? ` ${g[k].length}` : "";
   const lista = document.getElementById("lista");
-  if (aba === "painel") { lista.innerHTML = dashboard(g); return; }
+  if (aba === "painel") { lista.innerHTML = dashboard(g) + `<button class="botao sec" data-exportar="1">⬇️ Exportar candidaturas e favoritas (planilha)</button>`; return; }
+  if (aba === "ajustes") { lista.innerHTML = telaAjustes(); return; }
   const termo = busca.trim().toLowerCase();
   let itens = g[aba];
   if (termo) itens = itens.filter(v => `${v.titulo} ${v.empresa} ${v.local}`.toLowerCase().includes(termo));
@@ -304,11 +412,110 @@ function render() {
     lista.innerHTML = topo + `<div class="vazio"><strong>${termo ? "Nada encontrado" : msg[0]}</strong>${termo ? "Tente outra palavra." : msg[1]}</div>`;
   } else {
     lista.innerHTML = topo + itens.map(card).join("") +
+      (aba === "candidaturas" || aba === "favoritas" ? `<button class="botao sec" data-exportar="1">⬇️ Exportar para planilha</button>` : "") +
       `<p class="dica">Dica: no Safari/Chrome, use “Adicionar à Tela de Início” para abrir como app.</p>`;
   }
   const campo = document.getElementById("busca");
   campo.addEventListener("input", e => { busca = e.target.value; const pos = e.target.selectionStart; render();
     const c = document.getElementById("busca"); c.focus(); c.setSelectionRange(pos, pos); });
+}
+
+function cfg() { return { ...configSrv, ...(estado.ajustes || {}), filtros: { ...(configSrv.filtros || {}), ...((estado.ajustes || {}).filtros || {}) } }; }
+
+// ---- mensagem pronta para o RH ----
+function abrirMensagem(id, tipo) {
+  const v = todas().find(x => x.id === id); if (!v) return;
+  const r = estado.vagas[id] || {}, c = cfg();
+  const nome = nomeUsuario ? nomeUsuario[0].toUpperCase() + nomeUsuario.slice(1) : "";
+  tipo ||= r.status === "candidatei" && r.candidatura_em && (Date.now() - new Date(r.candidatura_em)) > 4 * 864e5 ? "followup" : "apresentacao";
+  const resumo = (c.resumo || "").trim() || "experiência sólida na área";
+  const textos = {
+    apresentacao: `Olá! Tudo bem?\n\nVi a vaga de ${v.titulo} na ${v.empresa.split(" · ")[0]} e ${r.status === "candidatei" ? "já me candidatei" : "tenho muito interesse"} pela Gupy. Tenho ${resumo}, e acredito que posso contribuir bastante com o time.\n\nFico à disposição para conversar. Obrigada!\n${nome}`,
+    followup: `Olá! Tudo bem?\n\nMe candidatei para a vaga de ${v.titulo} na ${v.empresa.split(" · ")[0]}${r.candidatura_em ? ` no dia ${dataBR(r.candidatura_em)}` : ""} e gostaria de saber se há novidades sobre o processo. Continuo muito interessada e à disposição para uma conversa.\n\nObrigada!\n${nome}`,
+  };
+  const busca = encodeURIComponent(`recrutamento ${v.empresa.split(" · ")[0]}`);
+  document.getElementById("modal").innerHTML = `<div class="modal" data-fechar="1"><div>
+    <h3>Mensagem para o RH</h3>
+    <div class="seg">${[["apresentacao", "Apresentação"], ["followup", "Follow-up"]].map(([k, t]) => `<button data-tipomsg="${k}" data-id="${esc(id)}" class="${tipo === k ? "ativo" : ""}">${t}</button>`).join("")}</div>
+    <textarea id="textoMsg">${esc(textos[tipo])}</textarea>
+    <div class="acoes" style="margin-top:12px">
+      <button class="abrir" id="copiarMsg" style="background:var(--brand);color:var(--bg);border-color:var(--brand)">Copiar texto</button>
+      <a href="https://www.linkedin.com/search/results/people/?keywords=${busca}" target="_blank" rel="noopener">Achar o RH no LinkedIn</a>
+    </div>
+    <button class="botao sec" data-fechar="1">Fechar</button>
+    ${(c.resumo || "").trim() ? "" : `<p class="dica">Dica: escreva um resumo seu em ⚙️ Ajustes para a mensagem ficar personalizada.</p>`}
+  </div></div>`;
+}
+
+// ---- ajustes do perfil de busca ----
+const linhasDe = a => (a || []).join("\n");
+const lista_ = id => document.getElementById(id).value.split("\n").map(x => x.trim()).filter(Boolean);
+function telaAjustes() {
+  const c = cfg(), f = c.filtros || {};
+  if (!configSrv.cargos) return `<div class="vazio"><strong>Ajustes ainda não disponíveis</strong>Aguarde a próxima verificação do robô (até 15 min) e toque em ↻.</div>`;
+  return `<form class="bloco form" id="formAjustes">
+    <h2>Perfil de busca</h2>
+    <div class="sub">As mudanças valem a partir da próxima verificação (até 15 minutos).</div>
+    <label for="aj-cargos">Cargos <span class="ajuda">um por linha</span></label>
+    <textarea id="aj-cargos">${esc(linhasDe(c.cargos))}</textarea>
+    <label for="aj-chaves">Palavras-chave <span class="ajuda">um por linha; aumentam a nota</span></label>
+    <textarea id="aj-chaves">${esc(linhasDe(c.palavras_chave))}</textarea>
+    <label for="aj-cidades">Cidades aceitas <span class="ajuda">uma por linha; vazio = qualquer cidade</span></label>
+    <textarea id="aj-cidades">${esc(linhasDe(f.cidades))}</textarea>
+    <label class="chk"><input type="checkbox" id="aj-remoto" ${f.aceitar_remoto !== false ? "checked" : ""}> Aceitar vagas remotas</label>
+    <label class="chk"><input type="checkbox" id="aj-hibrido" ${f.aceitar_hibrido !== false ? "checked" : ""}> Aceitar vagas híbridas</label>
+    <label for="aj-excluir">Ignorar vagas com estas palavras no título <span class="ajuda">uma por linha</span></label>
+    <textarea id="aj-excluir">${esc(linhasDe(f.excluir_se_titulo_contiver))}</textarea>
+    <div class="dupla">
+      <div><label for="aj-nota">Nota mínima</label><input type="number" id="aj-nota" min="0" max="100" value="${esc(c.nota_minima ?? 50)}"></div>
+      <div><label for="aj-quente">Nota "vaga quente" 🔥</label><input type="number" id="aj-quente" min="0" max="100" value="${esc(c.nota_quente ?? 85)}"></div>
+    </div>
+    <h2 style="margin-top:22px">Lembretes e resumos</h2>
+    <label for="aj-fu">Lembrar de follow-up após quantos dias sem resposta <span class="ajuda">0 = desligado</span></label>
+    <input type="number" id="aj-fu" min="0" max="60" value="${esc(c.lembrete_followup_dias ?? 7)}">
+    <label class="chk"><input type="checkbox" id="aj-diario" ${c.resumo_diario !== false ? "checked" : ""}> Resumo diário no celular</label>
+    <label class="chk"><input type="checkbox" id="aj-semanal" ${c.resumo_semanal !== false ? "checked" : ""}> Resumo semanal (segunda-feira)</label>
+    <label for="aj-hora">Horário dos resumos <span class="ajuda">hora, de 0 a 23</span></label>
+    <input type="number" id="aj-hora" min="0" max="23" value="${esc(c.hora_resumo ?? 8)}">
+    <h2 style="margin-top:22px">Mensagem para o RH</h2>
+    <label for="aj-resumo">Seu resumo profissional <span class="ajuda">entra na frase "Tenho …"</span></label>
+    <textarea id="aj-resumo" placeholder="mais de 10 anos de experiência em…">${esc(c.resumo || "")}</textarea>
+    <button class="botao" type="submit">Salvar ajustes</button>
+    <div class="ok" id="ajOk"></div>
+  </form>`;
+}
+function salvarAjustes() {
+  const num = (id, d) => { const n = parseInt(document.getElementById(id).value, 10); return Number.isFinite(n) ? n : d; };
+  const dados = {
+    cargos: lista_("aj-cargos"), palavras_chave: lista_("aj-chaves"),
+    nota_minima: num("aj-nota", 50), nota_quente: num("aj-quente", 85),
+    lembrete_followup_dias: num("aj-fu", 7), resumo_diario: document.getElementById("aj-diario").checked,
+    resumo_semanal: document.getElementById("aj-semanal").checked, hora_resumo: Math.min(23, Math.max(0, num("aj-hora", 8))),
+    resumo: document.getElementById("aj-resumo").value.trim(),
+    filtros: { cidades: lista_("aj-cidades"), aceitar_remoto: document.getElementById("aj-remoto").checked,
+               aceitar_hibrido: document.getElementById("aj-hibrido").checked, excluir_se_titulo_contiver: lista_("aj-excluir") },
+  };
+  if (!dados.cargos.length) { document.getElementById("ajOk").textContent = "Coloque pelo menos um cargo."; return; }
+  const t = Date.now(); estado.ajustes = { ...dados, _t: t };
+  enfileirar({ t, tipo: "ajustes", dados });
+  document.getElementById("ajOk").textContent = "Salvo ✓ Vale a partir da próxima verificação (até 15 min).";
+}
+
+// ---- exportar planilha (CSV que abre no Excel e no Google Planilhas) ----
+function exportar() {
+  const ETQ = { candidatei: "Candidatei", recusada: "Recusada" };
+  const linhas = [["Situação", "Etapa", "Favorita", "Vaga", "Empresa", "Local", "Nota", "Encontrada em", "Candidatura em", "Entrevista", "Anotações", "Link"]];
+  for (const v of todas()) {
+    const r = estado.vagas[v.id]; if (!r || (!r.fav && r.status !== "candidatei")) continue;
+    linhas.push([ETQ[r.status] || "Para ver", r.status === "candidatei" ? ETAPAS[r.etapa || "enviada"][0] : "", r.fav ? "Sim" : "",
+      v.titulo, v.empresa, v.local, v.nota, dataBR(v.encontrada_em), dataBR(r.candidatura_em),
+      r.entrevista ? r.entrevista.replace("T", " ") : "", r.obs || "", v.link]);
+  }
+  const csv = "\ufeff" + linhas.map(l => l.map(x => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `minhas-vagas-${dia(new Date())}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
 }
 
 // ---- dashboard ----
@@ -370,6 +577,7 @@ function dashboard(g) {
       <div class="kpi"><span>Esta semana</span><b>${contar(semana)}</b><small>com match</small>${nn(semana)}</div>
       <div class="kpi"><span>Este mês</span><b>${contar(mes)}</b><small>com match</small>${nn(mes)}</div>
     </div>
+    ${g.novas.length ? `<button class="botao" data-iraba="novas" style="margin:0 0 12px">Ver ${g.novas.length} vaga${g.novas.length === 1 ? "" : "s"} para analisar →</button>` : ""}
     <section class="bloco">
       <h2>Vagas que apareceram</h2>
       <div class="sub">Vagas que combinaram com o seu perfil${temNovas ? ", sobre o total de vagas novas lidas na Gupy" : ""}.</div>
@@ -405,7 +613,7 @@ async function derivar(usuario, senha, pacote) {
   const base = await crypto.subtle.importKey("raw",
     new TextEncoder().encode(usuario.trim().toLowerCase() + ":" + senha), "PBKDF2", false, ["deriveKey"]);
   return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(pacote.salt), iterations: pacote.iter, hash: "SHA-256" },
-    base, { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
+    base, { name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
 }
 
 async function abrir(pacote, k) {
@@ -417,8 +625,8 @@ async function restaurarSessao() {
   try {
     const s = JSON.parse(localStorage.getItem(CHAVE_SESSAO) || "null");
     if (!s) return false;
-    chave = await crypto.subtle.importKey("raw", b64(s.k), { name: "AES-GCM" }, true, ["decrypt"]);
-    salUsado = s.salt;
+    chave = await crypto.subtle.importKey("raw", b64(s.k), { name: "AES-GCM" }, true, ["encrypt", "decrypt"]);
+    salUsado = s.salt; nomeUsuario = s.u || "";
     return true;
   } catch (e) { return false; }
 }
@@ -443,9 +651,9 @@ document.getElementById("formLogin").addEventListener("submit", async e => {
     const k = await derivar(document.getElementById("usuario").value, document.getElementById("senha").value, pacote);
     let dados;
     try { dados = await abrir(pacote, k); } catch (err) { msg.textContent = "Usuário ou senha incorretos."; return; }
-    chave = k; salUsado = pacote.salt;
+    chave = k; salUsado = pacote.salt; nomeUsuario = document.getElementById("usuario").value.trim().toLowerCase();
     if (document.getElementById("lembrar").checked) {
-      try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ k: paraB64(await crypto.subtle.exportKey("raw", k)), salt: pacote.salt })); } catch (err) {}
+      try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ k: paraB64(await crypto.subtle.exportKey("raw", k)), salt: pacote.salt, u: nomeUsuario })); } catch (err) {}
     }
     document.getElementById("senha").value = "";
     mostrarApp(true); exibir(dados);
@@ -458,10 +666,11 @@ function exibir(dados) {
   vagas = (dados.vagas || []).sort((a, b) => (b.encontrada_em || "").localeCompare(a.encontrada_em || ""));
   dias = dados.dias || {};
   document.getElementById("status").innerHTML =
-    `Verificado <b>${esc(ha(dados.atualizado_em))}</b> · ${vagas.length} vaga${vagas.length === 1 ? "" : "s"} com match` +
+    `Verificado <b>${esc(ha(dados.atualizado_em))}</b><span id="sync"></span>` +
     `<button class="sair" id="btnSair">Sair</button>`;
   document.getElementById("btnSair").onclick = sair;
   render();
+  sincronizar(dados).then(render);
   estado.ultimaVisita = new Date().toISOString(); salvar();
 }
 
@@ -493,6 +702,10 @@ document.getElementById("abas").addEventListener("click", e => {
 });
 
 document.getElementById("lista").addEventListener("click", e => {
+  if (e.target.closest("[data-exportar]")) { exportar(); return; }
+  const ir = e.target.closest("[data-iraba]");
+  if (ir) { document.querySelector(`nav button[data-aba="${ir.dataset.iraba}"]`).click(); return; }
+  const msg = e.target.closest("button[data-msg]"); if (msg) { abrirMensagem(msg.dataset.msg); return; }
   const fav = e.target.closest("button[data-fav]");
   if (fav) { const id = fav.dataset.fav; marcar(id, { fav: !(estado.vagas[id] || {}).fav }); salvar(); render(); return; }
   const o = e.target.closest("button[data-ordem]"); if (o) { ordem = o.dataset.ordem; render(); return; }
@@ -501,18 +714,36 @@ document.getElementById("lista").addEventListener("click", e => {
   const id = b.dataset.id, agora = new Date().toISOString();
   if (b.dataset.acao === "candidatei") marcar(id, { status: "candidatei", etapa: "enviada", candidatura_em: agora });
   else if (b.dataset.acao === "recusar") marcar(id, { status: "recusada", recusada_em: agora });
-  else { const r = reg(id); delete r.status; delete r.etapa; delete r.candidatura_em; delete r.recusada_em; }
+  else marcar(id, {}, ["status", "etapa", "candidatura_em", "recusada_em", "entrevista"]);
   salvar(); render();
 });
 document.getElementById("lista").addEventListener("change", e => {
   const s = e.target.closest("select[data-etapa]");
-  if (s) { reg(s.dataset.etapa).etapa = s.value; salvar(); render(); }
+  if (s) { marcar(s.dataset.etapa, { etapa: s.value }); render(); return; }
+  const en = e.target.closest("input[data-entrevista]");
+  if (en) { marcar(en.dataset.entrevista, { entrevista: en.value || undefined }); render(); }
 });
+document.getElementById("lista").addEventListener("submit", e => {
+  if (e.target.id === "formAjustes") { e.preventDefault(); salvarAjustes(); }
+});
+let tObs = {};
 document.getElementById("lista").addEventListener("input", e => {
   const t = e.target.closest("textarea[data-obs]");
-  if (t) { reg(t.dataset.obs).obs = t.value; salvar(); }
+  if (t) { const id = t.dataset.obs; reg(id).obs = t.value; salvar();
+    clearTimeout(tObs[id]); tObs[id] = setTimeout(() => marcar(id, { obs: t.value }), 1500); }
 });
 
+document.getElementById("modal").addEventListener("click", async e => {
+  if (e.target.id === "copiarMsg") {
+    const t = document.getElementById("textoMsg").value;
+    try { await navigator.clipboard.writeText(t); e.target.textContent = "Copiado ✓"; }
+    catch (err) { document.getElementById("textoMsg").select(); e.target.textContent = "Selecionado — copie"; }
+    return;
+  }
+  const tm = e.target.closest("button[data-tipomsg]"); if (tm) { abrirMensagem(tm.dataset.id, tm.dataset.tipomsg); return; }
+  if (e.target.dataset.fechar) document.getElementById("modal").innerHTML = "";
+});
+addEventListener("online", enviarPendentes);
 document.getElementById("btnAtualizar").addEventListener("click", carregar);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
 setInterval(carregar, 5 * 60 * 1000);

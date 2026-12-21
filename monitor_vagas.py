@@ -279,12 +279,13 @@ def notificar_whatsapp(cfg: dict, texto: str) -> None:
         r.read()
 
 
-def notificar_celular(cfg: dict, titulo: str, texto: str, link: str | None) -> None:
+def notificar_celular(cfg: dict, titulo: str, texto: str, link: str | None,
+                      prioridade: int = 4, tags: list | None = None) -> None:
     """Push no iPhone/Android pelo app ntfy (ntfy.sh)."""
     topico = cfg.get("topico")
     if not topico:
         raise RuntimeError("defina NTFY_TOPICO")
-    corpo = {"topic": topico, "title": titulo, "message": texto, "priority": 5, "tags": ["briefcase"]}
+    corpo = {"topic": topico, "title": titulo, "message": texto, "priority": prioridade, "tags": tags or ["briefcase"]}
     if link:
         corpo["click"] = link  # tocar na notificação abre a vaga
         corpo["actions"] = [{"action": "view", "label": "Abrir vaga", "url": link}]
@@ -298,10 +299,11 @@ def notificar_celular(cfg: dict, titulo: str, texto: str, link: str | None) -> N
         r.read()
 
 
-def avisar(cfg: dict, titulo: str, texto: str, link: str | None = None) -> None:
+def avisar(cfg: dict, titulo: str, texto: str, link: str | None = None,
+           prioridade: int = 4, tags: list | None = None) -> None:
     n = cfg.get("notificacoes", {})
     canais = [
-        ("celular", lambda: notificar_celular(n["celular"], titulo, texto, link)),
+        ("celular", lambda: notificar_celular(n["celular"], titulo, texto, link, prioridade, tags)),
         ("sistema", lambda: notificar_sistema(titulo, texto)),
         ("email", lambda: notificar_email(n["email"], titulo, texto)),
         ("whatsapp", lambda: notificar_whatsapp(n["whatsapp"], f"*{titulo}*\n{texto}")),
@@ -363,23 +365,138 @@ def decifrar(pacote: dict, usuario: str, senha: str) -> dict:
     return json.loads(claro)
 
 
-def publicar_no_painel(matches: list, agora: datetime, total_lidas: int, total_novas: int = 0) -> None:
-    """Grava as vagas com match em docs/dados.enc.json, criptografado com o login do painel."""
-    usuario, senha = os.environ.get("PAINEL_USUARIO", "nicole"), os.environ.get("PAINEL_SENHA", "")
+TZ_BR = "America/Sao_Paulo"
+
+
+def _tz():
+    from zoneinfo import ZoneInfo
+    return ZoneInfo(TZ_BR)
+
+
+def credenciais() -> tuple[str, str]:
+    return os.environ.get("PAINEL_USUARIO", "nicole"), os.environ.get("PAINEL_SENHA", "")
+
+
+def url_do_painel() -> str:
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" in repo:
+        dono, nome = repo.split("/", 1)
+        return f"https://{dono}.github.io/{nome}/"
+    return ""
+
+
+def carregar_painel() -> tuple[dict, bytes | None]:
+    """Abre docs/dados.enc.json (vagas, marcações, ajustes, estatísticas)."""
+    import base64
+    usuario, senha = credenciais()
+    if senha and ARQ_PAINEL.exists():
+        try:
+            pacote = json.loads(ARQ_PAINEL.read_text(encoding="utf-8"))
+            return decifrar(pacote, usuario, senha), base64.b64decode(pacote["salt"])
+        except Exception:
+            log("Aviso: não consegui abrir o painel anterior (senha trocada?). Começando um novo.")
+    return {"vagas": []}, None
+
+
+def salvar_painel(painel: dict, sal: bytes | None) -> None:
+    usuario, senha = credenciais()
     if not senha:
         log("Painel não atualizado: defina o segredo PAINEL_SENHA.")
         return
     ARQ_PAINEL.parent.mkdir(exist_ok=True)
-    painel, sal = {"vagas": []}, None
-    if ARQ_PAINEL.exists():
+    ARQ_PAINEL.write_text(json.dumps(cifrar(painel, usuario, senha, sal)), encoding="utf-8")
+
+
+# ------------------------------------------------ sincronização com o painel
+# O painel publica cada alteração (favorita, candidatura, ajustes...) num tópico do ntfy,
+# criptografada com a mesma chave do painel. A cada ciclo o robô lê essas mensagens e
+# guarda tudo em dados.enc.json, que todos os aparelhos leem.
+def topico_sync(cfg: dict) -> str | None:
+    base = cfg.get("notificacoes", {}).get("celular", {}).get("topico")
+    return f"{base}-sync" if base else None
+
+
+def ler_sync(painel: dict, sal: bytes | None, cfg: dict) -> int:
+    import base64
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    topico = topico_sync(cfg)
+    if not (topico and sal):
+        return 0
+    servidor = cfg.get("notificacoes", {}).get("celular", {}).get("servidor", "https://ntfy.sh")
+    desde = painel.get("sync_ate") or "12h"
+    try:
+        with urllib.request.urlopen(f"{servidor}/{topico}/json?poll=1&since={desde}", timeout=30) as r:
+            linhas = r.read().decode("utf-8").splitlines()
+    except Exception as e:
+        log(f"Sincronização indisponível agora: {e}")
+        return 0
+    usuario, senha = credenciais()
+    aes = AESGCM(_chave(usuario, senha, sal))
+    deltas = []
+    for linha in linhas:
         try:
-            pacote = json.loads(ARQ_PAINEL.read_text(encoding="utf-8"))
-            painel = decifrar(pacote, usuario, senha)
-            import base64
-            sal = base64.b64decode(pacote["salt"])
+            msg = json.loads(linha)
+            if msg.get("event") != "message":
+                continue
+            painel["sync_ate"] = msg["id"]
+            env = json.loads(msg["message"])
+            deltas.append(json.loads(aes.decrypt(base64.b64decode(env["iv"]), base64.b64decode(env["ct"]), None)))
         except Exception:
-            log("Aviso: não consegui abrir o painel anterior (senha trocada?). Começando um novo.")
+            continue  # mensagem que não é nossa ou corrompida
+    aplicar_deltas(painel, deltas)
+    return len(deltas)
+
+
+def aplicar_deltas(painel: dict, deltas: list) -> None:
+    marc = painel.setdefault("marcacoes", {})
+    for d in sorted(deltas, key=lambda x: x.get("t", 0)):
+        t = d.get("t", 0)
+        if d.get("tipo") == "vaga" and d.get("id"):
+            atual = marc.get(d["id"])
+            if not atual or t >= atual.get("_t", 0):
+                marc[d["id"]] = {**(d.get("dados") or {}), "_t": t}
+        elif d.get("tipo") == "ajustes":
+            if t >= (painel.get("ajustes") or {}).get("_t", 0):
+                painel["ajustes"] = {**(d.get("dados") or {}), "_t": t}
+
+
+# ---------------------------------------------- ajustes feitos pelo painel
+AJUSTAVEIS = ["cargos", "palavras_chave", "nota_minima", "nota_quente", "resumo",
+              "lembrete_followup_dias", "resumo_diario", "resumo_semanal", "hora_resumo"]
+FILTROS_AJUSTAVEIS = ["cidades", "aceitar_remoto", "aceitar_hibrido", "excluir_se_titulo_contiver"]
+
+
+def config_efetiva(cfg: dict, painel: dict) -> dict:
+    c = json.loads(json.dumps(cfg))
+    a = painel.get("ajustes") or {}
+    for k in AJUSTAVEIS:
+        if k in a:
+            c[k] = a[k]
+    if "cargos" in a:  # no painel, "cargos" serve para buscar e para dar nota
+        c["termos_de_busca"] = a["cargos"]
+    for k in FILTROS_AJUSTAVEIS:
+        if k in (a.get("filtros") or {}):
+            c.setdefault("filtros", {})[k] = a["filtros"][k]
+    return c
+
+
+def config_publica(c: dict) -> dict:
+    """O que o painel mostra na aba Ajustes (sem segredos)."""
+    f = c.get("filtros", {})
+    return {
+        "cargos": c.get("cargos", []), "palavras_chave": c.get("palavras_chave", []),
+        "nota_minima": c.get("nota_minima", 50), "nota_quente": c.get("nota_quente", 85),
+        "resumo": c.get("resumo", ""), "lembrete_followup_dias": c.get("lembrete_followup_dias", 7),
+        "resumo_diario": c.get("resumo_diario", True), "resumo_semanal": c.get("resumo_semanal", True),
+        "hora_resumo": c.get("hora_resumo", 8),
+        "filtros": {k: f.get(k) for k in FILTROS_AJUSTAVEIS},
+    }
+
+
+# ------------------------------------------------- vagas no painel
+def registrar_vagas(painel: dict, matches: list, agora: datetime, total_lidas: int, total_novas: int, c: dict) -> None:
     existentes = {v["id"] for v in painel["vagas"]}
+    quente = c.get("nota_quente", 85)
     for nota, v, motivos in matches:
         if str(v["id"]) in existentes:
             continue
@@ -391,6 +508,7 @@ def publicar_no_painel(matches: list, agora: datetime, total_lidas: int, total_n
             "modelo": v.get("workplaceType", ""),
             "link": link_da_vaga(v),
             "nota": nota,
+            "quente": nota >= quente,
             "motivos": motivos,
             "publicada_em": v.get("publishedDate"),
             "encontrada_em": agora.isoformat(),
@@ -399,8 +517,7 @@ def publicar_no_painel(matches: list, agora: datetime, total_lidas: int, total_n
     painel["atualizado_em"] = agora.isoformat()
     painel["ultima_leitura"] = total_lidas
     # Estatística diária (horário de Brasília) para o dashboard.
-    from zoneinfo import ZoneInfo
-    dia = agora.astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%Y-%m-%d")
+    dia = agora.astimezone(_tz()).strftime("%Y-%m-%d")
     dias = painel.setdefault("dias", {})
     d = dias.setdefault(dia, {"novas": 0, "matches": 0, "verificacoes": 0})
     d["novas"] += total_novas
@@ -408,12 +525,109 @@ def publicar_no_painel(matches: list, agora: datetime, total_lidas: int, total_n
     d["verificacoes"] += 1
     for k in sorted(dias)[:-400]:  # guarda ~13 meses
         del dias[k]
-    ARQ_PAINEL.write_text(json.dumps(cifrar(painel, usuario, senha, sal)), encoding="utf-8")
 
 
-def um_ciclo(cfg: dict, vocab_cv: set[str], simular: Path | None = None) -> int:
+# ------------------------------------------------- lembretes e resumos
+EM_ANDAMENTO = ("enviada", "triagem", "entrevista", "final", "proposta")
+
+
+def _quando(iso: str | None) -> datetime | None:
+    if not iso:
+        return None
+    try:
+        d = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+        return d if d.tzinfo else d.replace(tzinfo=_tz())
+    except ValueError:
+        return None
+
+
+def _info(painel: dict, id_vaga: str, r: dict) -> dict:
+    return r.get("vaga") or next((v for v in painel["vagas"] if v["id"] == id_vaga), {})
+
+
+def lembretes(painel: dict, c: dict, agora: datetime) -> None:
+    enviados = painel.setdefault("lembretes_enviados", {})
+    dias_fu = int(c.get("lembrete_followup_dias", 7) or 0)
+    for id_vaga, r in (painel.get("marcacoes") or {}).items():
+        if r.get("status") != "candidatei":
+            continue
+        v = _info(painel, id_vaga, r)
+        nome = f"{v.get('titulo', 'Vaga')} — {v.get('empresa', '')}"
+        cand = _quando(r.get("candidatura_em"))
+        chave = f"{id_vaga}:fu"
+        if dias_fu and cand and r.get("etapa", "enviada") in ("enviada", "triagem") \
+                and agora - cand >= timedelta(days=dias_fu) and chave not in enviados:
+            avisar(c, "⏰ Hora do follow-up",
+                   f"Faz {(agora - cand).days} dias da candidatura para {nome}, ainda sem avanço. "
+                   "Vale mandar uma mensagem para o RH (o painel tem uma pronta).", v.get("link"), 4, ["alarm_clock"])
+            enviados[chave] = agora.isoformat()
+        ent = _quando(r.get("entrevista"))
+        if ent and agora < ent:
+            falta = ent - agora
+            hora = ent.astimezone(_tz()).strftime("%d/%m às %H:%M")
+            obs = f"\nAnotações: {r['obs'][:300]}" if r.get("obs") else ""
+            if falta <= timedelta(hours=3) and f"{id_vaga}:{r['entrevista']}:dia" not in enviados:
+                avisar(c, "📅 Entrevista daqui a pouco", f"{nome}\nHoje, {hora}.{obs}", v.get("link"), 5, ["calendar"])
+                enviados[f"{id_vaga}:{r['entrevista']}:dia"] = agora.isoformat()
+                enviados[f"{id_vaga}:{r['entrevista']}:vespera"] = agora.isoformat()
+            elif falta <= timedelta(hours=24) and f"{id_vaga}:{r['entrevista']}:vespera" not in enviados:
+                avisar(c, "📅 Entrevista amanhã", f"{nome}\n{hora}.{obs}", v.get("link"), 4, ["calendar"])
+                enviados[f"{id_vaga}:{r['entrevista']}:vespera"] = agora.isoformat()
+
+
+def resumos(painel: dict, c: dict, agora: datetime) -> None:
+    local = agora.astimezone(_tz())
+    if local.hour < int(c.get("hora_resumo", 8)):
+        return
+    enviados = painel.setdefault("resumos_enviados", {})
+    hoje = local.strftime("%Y-%m-%d")
+    marc = painel.get("marcacoes") or {}
+    cand = [(k, r) for k, r in marc.items() if r.get("status") == "candidatei"]
+    andamento = [x for x in cand if x[1].get("etapa", "enviada") in EM_ANDAMENTO]
+    pendentes = [v for v in painel["vagas"] if not marc.get(v["id"], {}).get("status")]
+    proximas = []
+    for k, r in cand:
+        ent = _quando(r.get("entrevista"))
+        if ent and agora <= ent <= agora + timedelta(days=7):
+            v = _info(painel, k, r)
+            proximas.append(f"• {ent.astimezone(_tz()).strftime('%d/%m %H:%M')} — {v.get('titulo', '')} ({v.get('empresa', '')})")
+    dias = painel.get("dias", {})
+    link = url_do_painel() or None
+
+    if c.get("resumo_diario", True) and enviados.get("diario") != hoje:
+        ontem = (local - timedelta(days=1)).strftime("%Y-%m-%d")
+        d = dias.get(ontem, {})
+        texto = (f"Ontem: {d.get('matches', 0)} vagas com match ({d.get('novas', 0)} novas na Gupy).\n"
+                 f"Para ver no painel: {len(pendentes)}\n"
+                 f"Candidaturas em andamento: {len(andamento)}")
+        if proximas:
+            texto += "\nEntrevistas nos próximos 7 dias:\n" + "\n".join(proximas)
+        avisar(c, "☀️ Resumo do dia", texto, link, 3, ["sunny"])
+        enviados["diario"] = hoje
+
+    if c.get("resumo_semanal", True) and local.weekday() == 0 and enviados.get("semanal") != hoje:
+        ultimos = [(local - timedelta(days=i)).strftime("%Y-%m-%d") for i in range(1, 8)]
+        m = sum(dias.get(x, {}).get("matches", 0) for x in ultimos)
+        n = sum(dias.get(x, {}).get("novas", 0) for x in ultimos)
+        feitas = sum(1 for _, r in cand if (_quando(r.get("candidatura_em")) or agora) >= agora - timedelta(days=7))
+        etapas = Counter(r.get("etapa", "enviada") for _, r in cand)
+        texto = (f"Últimos 7 dias: {m} vagas com match ({n} novas na Gupy) e {feitas} candidaturas feitas.\n"
+                 f"Em andamento: {len(andamento)} · Entrevistas: {etapas['entrevista'] + etapas['final']} · "
+                 f"Propostas: {etapas['proposta']}")
+        if proximas:
+            texto += "\nPróximas entrevistas:\n" + "\n".join(proximas)
+        avisar(c, "📊 Resumo da semana", texto, link, 3, ["bar_chart"])
+        enviados["semanal"] = hoje
+
+
+def um_ciclo(cfg_base: dict, vocab_cv: set[str], simular: Path | None = None) -> int:
     vistas = carregar_vistas()
     agora = datetime.now(timezone.utc)
+    painel, sal = carregar_painel()
+    recebidas = ler_sync(painel, sal, cfg_base)
+    if recebidas:
+        log(f"{recebidas} alterações recebidas do painel.")
+    cfg = config_efetiva(cfg_base, painel)
     corte = agora - timedelta(days=cfg.get("max_dias_publicacao", 2))
     filtros = cfg.get("filtros", {})
 
@@ -454,21 +668,29 @@ def um_ciclo(cfg: dict, vocab_cv: set[str], simular: Path | None = None) -> int:
 
     matches.sort(key=lambda x: x[0], reverse=True)
     maximo = cfg.get("max_avisos_por_ciclo", 10)
+    quente = cfg.get("nota_quente", 85)
     for nota, v, motivos in matches[:maximo]:
         local = "Remoto" if eh_remota(v) else f"{v.get('city', '')}/{v.get('state', '')}".strip("/")
-        titulo = f"Vaga {nota}% - {v.get('name', '')}"
+        eh_quente = nota >= quente
+        titulo = f"{'🔥 Vaga quente' if eh_quente else 'Vaga'} {nota}% - {v.get('name', '')}"
         texto = (
             f"{empresa_da_vaga(v)} - {local}\n"
             f"{link_da_vaga(v)}\n"
             + "\n".join(f"- {m}" for m in motivos)
         )
         log(f"MATCH {nota}%" + ("" if DISCRETO else f": {v.get('name')} | {link_da_vaga(v)}"))
-        avisar(cfg, titulo, texto, link_da_vaga(v))
+        avisar(cfg, titulo, texto, link_da_vaga(v), 5 if eh_quente else 4, ["fire"] if eh_quente else ["briefcase"])
     if len(matches) > maximo:
-        avisar(cfg, "Mais vagas com match", f"Outras {len(matches) - maximo} vagas passaram da nota mínima.")
+        avisar(cfg, "Mais vagas com match", f"Outras {len(matches) - maximo} vagas passaram da nota mínima.",
+               url_do_painel() or None)
 
     salvar_vistas(vistas)
-    publicar_no_painel(matches, agora, len(vagas), len(novas))
+    registrar_vagas(painel, matches, agora, len(vagas), len(novas), cfg)
+    lembretes(painel, cfg, agora)
+    resumos(painel, cfg, agora)
+    painel["config"] = config_publica(cfg)
+    painel["sync_topico"] = topico_sync(cfg_base)
+    salvar_painel(painel, sal)
     log(f"{len(vagas)} vagas lidas, {len(novas)} novas, {len(matches)} com match.")
     return len(matches)
 
