@@ -141,8 +141,8 @@ def buscar_gupy(termo: str, limite: int = 100) -> list[dict]:
 API_SOLIDES = "https://vagas.solides.com.br/api/vacancies"
 
 
-def buscar_solides(termo: str, limite: int = 50) -> list[dict]:
-    """Portal público Sólides Vagas. Converte cada vaga para o mesmo formato da Gupy."""
+def buscar_solides(termo: str, limite: int = 20) -> list[dict]:
+    """Portal público Sólides Vagas (no máximo 20 por página). Converte para o formato da Gupy."""
     params = urllib.parse.urlencode({"title": termo, "take": limite, "page": 1}, quote_via=urllib.parse.quote)
     req = urllib.request.Request(
         f"{API_SOLIDES}?{params}",
