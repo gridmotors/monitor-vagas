@@ -68,6 +68,10 @@ def palavras(texto: str) -> list[str]:
     ]
 
 
+# No GitHub Actions os logs de um repositório público são visíveis: ali só registramos contagens.
+DISCRETO = bool(os.environ.get("GITHUB_ACTIONS"))
+
+
 def log(msg: str) -> None:
     print(f"[{datetime.now():%d/%m %H:%M:%S}] {msg}", flush=True)
 
@@ -413,7 +417,7 @@ def um_ciclo(cfg: dict, vocab_cv: set[str], simular: Path | None = None) -> int:
                 for v in buscar_gupy(termo):
                     vagas[str(v["id"])] = v
             except Exception as e:
-                log(f"Erro buscando '{termo}': {e}")
+                log(f"Erro numa busca: {e}" if DISCRETO else f"Erro buscando '{termo}': {e}")
             time.sleep(1)  # gentil com o site
 
     novas = [v for k, v in vagas.items() if chave_vista(k) not in vistas]
@@ -436,7 +440,7 @@ def um_ciclo(cfg: dict, vocab_cv: set[str], simular: Path | None = None) -> int:
     if cont:
         log("Descartadas: " + ", ".join(f"{k}={n}" for k, n in cont.items()))
     for nota, nome in sorted(melhores, reverse=True)[:5]:
-        log(f"  maiores notas: {nota}% {nome}")
+        log(f"  maiores notas: {nota}%" + ("" if DISCRETO else f" {nome}"))
 
     matches.sort(key=lambda x: x[0], reverse=True)
     maximo = cfg.get("max_avisos_por_ciclo", 10)
@@ -448,7 +452,7 @@ def um_ciclo(cfg: dict, vocab_cv: set[str], simular: Path | None = None) -> int:
             f"{link_da_vaga(v)}\n"
             + "\n".join(f"- {m}" for m in motivos)
         )
-        log(f"MATCH {nota}%: {v.get('name')} | {link_da_vaga(v)}")
+        log(f"MATCH {nota}%" + ("" if DISCRETO else f": {v.get('name')} | {link_da_vaga(v)}"))
         avisar(cfg, titulo, texto, link_da_vaga(v))
     if len(matches) > maximo:
         avisar(cfg, "Mais vagas com match", f"Outras {len(matches) - maximo} vagas passaram da nota mínima.")
@@ -485,7 +489,7 @@ def main() -> None:
         else:
             log("Aviso: sem currículo; a nota usa só cargos e palavras-chave do config.json.")
     vocab_cv = perfil_do_curriculo(texto_cv)
-    log(f"Currículo lido ({len(vocab_cv)} termos). Monitorando...")
+    log("Perfil carregado. Monitorando..." if DISCRETO else f"Currículo lido ({len(vocab_cv)} termos). Monitorando...")
 
     simular = Path(args.simular) if args.simular else None
     if args.uma_vez or simular:
