@@ -1,0 +1,47 @@
+name: Monitor de vagas
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # a cada 15 min (o GitHub pode atrasar alguns minutos)
+  workflow_dispatch:          # botão "Run workflow" para rodar na hora
+
+permissions:
+  contents: write             # para salvar o painel criptografado no repositório
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  monitorar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install --quiet cryptography
+
+      - name: Rodar um ciclo
+        env:
+          CONFIG_JSON: ${{ secrets.CONFIG_JSON }}
+          CURRICULO_TEXTO: ${{ secrets.CURRICULO_TEXTO }}
+          PAINEL_USUARIO: nicole
+          PAINEL_SENHA: ${{ secrets.PAINEL_SENHA }}
+          NTFY_TOPICO: ${{ secrets.NTFY_TOPICO }}
+          EMAIL_USUARIO: ${{ secrets.EMAIL_USUARIO }}
+          EMAIL_SENHA: ${{ secrets.EMAIL_SENHA }}
+          EMAIL_DESTINO: ${{ secrets.EMAIL_DESTINO }}
+          WHATSAPP_NUMERO: ${{ secrets.WHATSAPP_NUMERO }}
+          CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
+        run: python monitor_vagas.py --uma-vez
+
+      - name: Salvar painel e vagas vistas
+        run: |
+          git config user.name "monitor-vagas"
+          git config user.email "monitor-vagas@users.noreply.github.com"
+          git add -A docs vagas_vistas.json
+          git diff --cached --quiet || (git commit -m "Atualiza vagas" && git push)

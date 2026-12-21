@@ -1,0 +1,2 @@
+pypdf      # para ler currículo em PDF
+plyer      # opcional: notificação do sistema mais bonita no Windows/Mac/Linux

@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Minhas Vagas</title>
+<meta name="theme-color" content="#0f3d3e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Vagas">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg">
+<style>
+  :root {
+    --bg: #f4f1ea; --card: #fffdf8; --ink: #1d2422; --muted: #6b716d; --line: #e3ddd0;
+    --brand: #0f3d3e; --brand-2: #1f6f68; --hot: #d9572b; --ok: #2e7d4f; --warn: #b98a1d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111615; --card: #1a201f; --ink: #ecebe6; --muted: #9aa19d; --line: #2b3331;
+            --brand: #9fd8cf; --brand-2: #6cbcb1; --hot: #f08a5d; --ok: #6cc28f; --warn: #e0b54d; }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 16px/1.45 -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--bg);
+           padding: calc(env(safe-area-inset-top) + 14px) 18px 10px; border-bottom: 1px solid var(--line); }
+  .topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  h1 { font: 700 26px/1.1 Georgia, "Iowan Old Style", serif; letter-spacing: -.3px; color: var(--brand); }
+  .status { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .status b { color: var(--ink); font-weight: 600; }
+  .atualizar { border: 1px solid var(--line); background: var(--card); color: var(--ink);
+               border-radius: 999px; width: 40px; height: 40px; font-size: 18px; cursor: pointer; }
+  .atualizar.girando { animation: gira 0.8s linear infinite; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  nav { display: flex; gap: 6px; margin-top: 12px; overflow-x: auto; }
+  nav button { flex: none; border: 1px solid var(--line); background: transparent; color: var(--muted);
+               padding: 7px 14px; border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; }
+  nav button.ativo { background: var(--brand); border-color: var(--brand); color: var(--bg); }
+  nav .qtd { opacity: .7; font-weight: 500; margin-left: 4px; }
+  main { padding: 14px 14px calc(env(safe-area-inset-bottom) + 30px); max-width: 680px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+          padding: 16px; margin-bottom: 12px; position: relative; }
+  .card.nova::before { content: "NOVA"; position: absolute; top: -8px; left: 14px; background: var(--hot);
+          color: #fff; font-family: inherit; font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: .8px; padding: 4px 7px; border-radius: 6px; }
+  .linha1 { display: flex; gap: 12px; align-items: flex-start; }
+  .nota { flex: none; width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center;
+          font-family: inherit; font-size: 18px; font-weight: 700; line-height: 1; color: #fff; }
+  .nota small { display: block; font-size: 9px; font-weight: 600; opacity: .85; letter-spacing: .5px; }
+  .titulo { font-weight: 650; font-size: 17px; line-height: 1.25; }
+  .empresa { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .tag { font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--bg); color: var(--muted);
+         border: 1px solid var(--line); }
+  .tag.tempo { color: var(--hot); border-color: transparent; background: color-mix(in srgb, var(--hot) 12%, transparent); }
+  ul.motivos { list-style: none; padding: 0; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  ul.motivos li { padding-left: 14px; position: relative; margin-top: 3px; }
+  ul.motivos li::before { content: ""; position: absolute; left: 2px; top: 8px; width: 5px; height: 5px;
+          border-radius: 50%; background: var(--brand-2); }
+  .acoes { display: flex; gap: 8px; margin-top: 14px; }
+  .acoes a, .acoes button { flex: 1; text-align: center; text-decoration: none; padding: 11px 8px;
+          border-radius: 11px; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1; cursor: pointer; border: 1px solid var(--line);
+          background: transparent; color: var(--ink); }
+  .acoes a.abrir { background: var(--brand); border-color: var(--brand); color: var(--bg); flex: 1.4; }
+  .acoes .feito { color: var(--ok); }
+  .vazio { text-align: center; color: var(--muted); padding: 60px 20px; }
+  .vazio strong { display: block; color: var(--ink); font: 600 19px/1.3 Georgia, serif; margin-bottom: 6px; }
+  .erro { background: color-mix(in srgb, var(--hot) 12%, var(--card)); border-color: var(--hot); }
+  #login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  #login form { width: 100%; max-width: 360px; background: var(--card); border: 1px solid var(--line);
+                border-radius: 20px; padding: 28px 22px; }
+  #login h1 { margin-bottom: 4px; }
+  #login p { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
+  #login label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+  #login input[type=text], #login input[type=password] { width: 100%; font-size: 16px; padding: 12px 14px;
+                border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  #login .lembrar { display: flex; gap: 8px; align-items: center; font-weight: 500; margin-top: 16px; }
+  #login button { width: 100%; margin-top: 20px; padding: 14px; border: 0; border-radius: 12px; cursor: pointer;
+                background: var(--brand); color: var(--bg); font-family: inherit; font-size: 16px; font-weight: 600; }
+  #login .msg { color: var(--hot); font-size: 14px; min-height: 20px; margin-top: 12px; }
+  .sair { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 0; margin-left: 6px; }
+  .oculto { display: none !important; }
+  .dica { font-size: 13px; color: var(--muted); text-align: center; margin-top: 18px; }
+</style>
+</head>
+<body>
+<section id="login">
+  <form id="formLogin" autocomplete="on">
+    <h1>Minhas Vagas</h1>
+    <p>Entre para ver as vagas que combinam com você.</p>
+    <label for="usuario">Usuário</label>
+    <input id="usuario" name="username" type="text" autocomplete="username" autocapitalize="none" required>
+    <label for="senha">Senha</label>
+    <input id="senha" name="password" type="password" autocomplete="current-password" required>
+    <label class="lembrar"><input id="lembrar" type="checkbox" checked> Manter conectada neste aparelho</label>
+    <button type="submit" id="btnEntrar">Entrar</button>
+    <div class="msg" id="msgLogin"></div>
+  </form>
+</section>
+<div id="app" class="oculto">
+<header>
+  <div class="topo">
+    <div>
+      <h1>Minhas Vagas</h1>
+      <div class="status" id="status">Carregando…</div>
+    </div>
+    <button class="atualizar" id="btnAtualizar" aria-label="Atualizar">↻</button>
+  </div>
+  <nav id="abas">
+    <button data-aba="novas" class="ativo">Para ver<span class="qtd" id="q-novas"></span></button>
+    <button data-aba="candidatei">Candidatei<span class="qtd" id="q-candidatei"></span></button>
+    <button data-aba="descartadas">Descartadas<span class="qtd" id="q-descartadas"></span></button>
+  </nav>
+</header>
+<main id="lista"></main>
+</div>
+
+<script>
+const CHAVE = "minhas-vagas-v1";
+let estado = { status: {}, ultimaVisita: null };
+try { estado = Object.assign(estado, JSON.parse(localStorage.getItem(CHAVE) || "{}")); } catch (e) {}
+const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) {} };
+
+let vagas = [], aba = "novas", visitaAnterior = estado.ultimaVisita;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+function ha(iso) {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h} h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "ontem" : `há ${d} dias`;
+}
+
+function cor(n) { return n >= 80 ? "var(--ok)" : n >= 65 ? "var(--brand-2)" : "var(--warn)"; }
+
+const MODELO = { remote: "Remoto", hybrid: "Híbrido", "on-site": "Presencial" };
+
+function card(v) {
+  const st = estado.status[v.id];
+  const nova = !st && visitaAnterior && v.encontrada_em > visitaAnterior;
+  const acoes = aba === "novas"
+    ? `<button data-acao="descartadas" data-id="${esc(v.id)}">Descartar</button>
+       <button data-acao="candidatei" data-id="${esc(v.id)}">Candidatei</button>`
+    : `<button data-acao="desfazer" data-id="${esc(v.id)}">Voltar</button>`;
+  return `
+  <article class="card${nova ? " nova" : ""}">
+    <div class="linha1">
+      <div class="nota" style="background:${cor(v.nota)}"><div>${v.nota}<small>MATCH</small></div></div>
+      <div>
+        <div class="titulo">${esc(v.titulo)}</div>
+        <div class="empresa">${esc(v.empresa)}</div>
+      </div>
+    </div>
+    <div class="meta">
+      <span class="tag tempo">${esc(ha(v.encontrada_em))}</span>
+      ${v.local ? `<span class="tag">${esc(v.local)}</span>` : ""}
+      ${MODELO[v.modelo] && v.local !== "Remoto" ? `<span class="tag">${MODELO[v.modelo]}</span>` : ""}
+    </div>
+    ${v.motivos?.length ? `<ul class="motivos">${v.motivos.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+    <div class="acoes">
+      <a class="abrir" href="${esc(v.link)}" target="_blank" rel="noopener">Abrir vaga</a>
+      ${acoes}
+    </div>
+  </article>`;
+}
+
+function render() {
+  const grupos = { novas: [], candidatei: [], descartadas: [] };
+  for (const v of vagas) grupos[estado.status[v.id] || "novas"].push(v);
+  for (const k in grupos) document.getElementById("q-" + k).textContent = grupos[k].length ? ` ${grupos[k].length}` : "";
+  const itens = grupos[aba];
+  const lista = document.getElementById("lista");
+  if (!itens.length) {
+    const msg = {
+      novas: ["Nenhuma vaga pendente", "Assim que aparecer uma vaga que combina com você, ela surge aqui e no seu celular."],
+      candidatei: ["Nenhuma candidatura marcada", "Toque em “Candidatei” numa vaga para acompanhar aqui."],
+      descartadas: ["Nada descartado", "Vagas que você descartar ficam guardadas aqui."],
+    }[aba];
+    lista.innerHTML = `<div class="vazio"><strong>${msg[0]}</strong>${msg[1]}</div>`;
+    return;
+  }
+  lista.innerHTML = itens.map(card).join("") +
+    `<p class="dica">Dica: no Safari/Chrome, use “Adicionar à Tela de Início” para abrir como app.</p>`;
+}
+
+// ---- login e criptografia (AES-GCM com chave PBKDF2 do usuário+senha) ----
+const CHAVE_SESSAO = "minhas-vagas-sessao";
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const paraB64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+let chave = null, salUsado = null;
+
+async function baixarPacote() {
+  const r = await fetch("dados.enc.json?t=" + Date.now(), { cache: "no-store" });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  return r.json();
+}
+
+async function derivar(usuario, senha, pacote) {
+  const base = await crypto.subtle.importKey("raw",
+    new TextEncoder().encode(usuario.trim().toLowerCase() + ":" + senha), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", salt: b64(pacote.salt), iterations: pacote.iter, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, true, ["decrypt"]);
+}
+
+async function abrir(pacote, k) {
+  const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(pacote.iv) }, k, b64(pacote.ct));
+  return JSON.parse(new TextDecoder().decode(claro));
+}
+
+async function restaurarSessao() {
+  try {
+    const s = JSON.parse(localStorage.getItem(CHAVE_SESSAO) || "null");
+    if (!s) return false;
+    chave = await crypto.subtle.importKey("raw", b64(s.k), { name: "AES-GCM" }, true, ["decrypt"]);
+    salUsado = s.salt;
+    return true;
+  } catch (e) { return false; }
+}
+
+function mostrarApp(sim) {
+  document.getElementById("login").classList.toggle("oculto", sim);
+  document.getElementById("app").classList.toggle("oculto", !sim);
+}
+
+function sair() {
+  try { localStorage.removeItem(CHAVE_SESSAO); } catch (e) {}
+  chave = null; mostrarApp(false);
+}
+
+document.getElementById("formLogin").addEventListener("submit", async e => {
+  e.preventDefault();
+  const msg = document.getElementById("msgLogin"), btn = document.getElementById("btnEntrar");
+  msg.textContent = ""; btn.disabled = true; btn.textContent = "Entrando…";
+  try {
+    const pacote = await baixarPacote();
+    if (!pacote) { msg.textContent = "O painel ainda não tem dados. Tente de novo em alguns minutos."; return; }
+    const k = await derivar(document.getElementById("usuario").value, document.getElementById("senha").value, pacote);
+    let dados;
+    try { dados = await abrir(pacote, k); } catch (err) { msg.textContent = "Usuário ou senha incorretos."; return; }
+    chave = k; salUsado = pacote.salt;
+    if (document.getElementById("lembrar").checked) {
+      try { localStorage.setItem(CHAVE_SESSAO, JSON.stringify({ k: paraB64(await crypto.subtle.exportKey("raw", k)), salt: pacote.salt })); } catch (err) {}
+    }
+    document.getElementById("senha").value = "";
+    mostrarApp(true); exibir(dados);
+  } catch (err) {
+    msg.textContent = "Não consegui carregar. Verifique a internet e tente de novo.";
+  } finally { btn.disabled = false; btn.textContent = "Entrar"; }
+});
+
+function exibir(dados) {
+  vagas = (dados.vagas || []).sort((a, b) => (b.encontrada_em || "").localeCompare(a.encontrada_em || ""));
+  document.getElementById("status").innerHTML =
+    `Verificado <b>${esc(ha(dados.atualizado_em))}</b> · ${vagas.length} vaga${vagas.length === 1 ? "" : "s"} com match` +
+    `<button class="sair" id="btnSair">Sair</button>`;
+  document.getElementById("btnSair").onclick = sair;
+  render();
+  estado.ultimaVisita = new Date().toISOString(); salvar();
+}
+
+async function carregar() {
+  if (!chave) return;
+  const btn = document.getElementById("btnAtualizar");
+  btn.classList.add("girando");
+  try {
+    const pacote = await baixarPacote();
+    if (!pacote) throw new Error("sem dados");
+    if (pacote.salt !== salUsado) { sair(); document.getElementById("msgLogin").textContent = "A senha foi alterada. Entre de novo."; return; }
+    const dados = await abrir(pacote, chave);
+    exibir(dados);
+  } catch (e) {
+    document.getElementById("status").textContent = "Sem dados ainda";
+    document.getElementById("lista").innerHTML =
+      `<div class="card erro"><b>Não consegui carregar as vagas.</b><br>
+       Verifique a internet e toque em ↻.</div>`;
+  } finally {
+    btn.classList.remove("girando");
+  }
+}
+
+document.getElementById("abas").addEventListener("click", e => {
+  const b = e.target.closest("button[data-aba]"); if (!b) return;
+  aba = b.dataset.aba;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("ativo", x === b));
+  render(); window.scrollTo({ top: 0 });
+});
+
+document.getElementById("lista").addEventListener("click", e => {
+  const b = e.target.closest("button[data-acao]"); if (!b) return;
+  if (b.dataset.acao === "desfazer") delete estado.status[b.dataset.id];
+  else estado.status[b.dataset.id] = b.dataset.acao;
+  salvar(); render();
+});
+
+document.getElementById("btnAtualizar").addEventListener("click", carregar);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
+setInterval(carregar, 5 * 60 * 1000);
+restaurarSessao().then(ok => { if (ok) { mostrarApp(true); carregar(); } else mostrarApp(false); });
+</script>
+</body>
+</html>

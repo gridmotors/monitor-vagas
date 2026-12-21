@@ -1,0 +1,56 @@
+{
+  "curriculo": "curriculo.pdf",
+  "cargos": [
+    "analista financeiro",
+    "supervisor de loja"
+  ],
+  "termos_de_busca": [
+    "analista financeiro",
+    "supervisor de loja"
+  ],
+  "palavras_chave": [
+    "excel",
+    "indicadores",
+    "varejo"
+  ],
+  "filtros": {
+    "cidades": [
+      "Sao Paulo"
+    ],
+    "estados": [],
+    "aceitar_remoto": true,
+    "aceitar_hibrido": true,
+    "somente_empresas": [],
+    "excluir_se_titulo_contiver": [
+      "estagio",
+      "aprendiz"
+    ]
+  },
+  "nota_minima": 50,
+  "max_dias_publicacao": 2,
+  "max_avisos_por_ciclo": 10,
+  "intervalo_minutos": 30,
+  "notificacoes": {
+    "celular": {
+      "ativo": true,
+      "topico": "",
+      "servidor": "https://ntfy.sh"
+    },
+    "sistema": {
+      "ativo": false
+    },
+    "email": {
+      "ativo": false,
+      "servidor": "smtp.gmail.com",
+      "porta": 465,
+      "usuario": "",
+      "senha": "",
+      "destino": ""
+    },
+    "whatsapp": {
+      "ativo": false,
+      "numero": "",
+      "apikey": ""
+    }
+  }
+}
