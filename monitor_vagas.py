@@ -138,6 +138,47 @@ def buscar_gupy(termo: str, limite: int = 100) -> list[dict]:
     return dados.get("data", []) if isinstance(dados, dict) else dados
 
 
+API_SOLIDES = "https://vagas.solides.com.br/api/vacancies"
+
+
+def buscar_solides(termo: str, limite: int = 50) -> list[dict]:
+    """Portal público Sólides Vagas. Converte cada vaga para o mesmo formato da Gupy."""
+    params = urllib.parse.urlencode({"title": termo, "take": limite, "page": 1}, quote_via=urllib.parse.quote)
+    req = urllib.request.Request(
+        f"{API_SOLIDES}?{params}",
+        headers={"User-Agent": "Mozilla/5.0 (monitor de vagas pessoal)", "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=30) as r:
+        dados = json.load(r)
+    hoje = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    vagas = []
+    for v in dados.get("data", []):
+        if v.get("isDisabled") or v.get("currentState") not in (None, "em_andamento"):
+            continue
+        if (v.get("date") or {}).get("due") and v["date"]["due"] < hoje:
+            continue  # inscrições encerradas
+        tipo = normalizar(v.get("jobType") or "")
+        modelo = "remote" if v.get("homeOffice") or "remot" in tipo else "hybrid" if "hibrid" in tipo else "on-site"
+        link = v.get("redirectLink") or ""
+        if not link.startswith("http"):
+            link = f"https://{v['slug']}.vagas.solides.com.br/vaga/{v['id']}" if v.get("slug") \
+                else f"https://vagas.solides.com.br/vaga/{v['id']}"
+        criada = v.get("createdAt")
+        vagas.append({
+            "id": f"s{v['id']}",
+            "fonte": "Sólides",
+            "name": (v.get("title") or "").strip(),
+            "description": v.get("description") or "",
+            "careerPageName": v.get("companyName") or "",
+            "jobUrl": link,
+            "city": (v.get("city") or {}).get("name", ""),
+            "state": (v.get("state") or {}).get("name", ""),
+            "workplaceType": modelo,
+            "publishedDate": f"{criada}T12:00:00-03:00" if criada and len(criada) == 10 else criada,
+        })
+    return vagas
+
+
 def publicada_em(vaga: dict) -> datetime | None:
     bruto = vaga.get("publishedDate") or vaga.get("published_date")
     if not bruto:
@@ -461,7 +502,7 @@ def aplicar_deltas(painel: dict, deltas: list) -> None:
 
 
 # ---------------------------------------------- ajustes feitos pelo painel
-AJUSTAVEIS = ["cargos", "palavras_chave", "nota_minima", "nota_quente", "resumo",
+AJUSTAVEIS = ["cargos", "palavras_chave", "nota_minima", "nota_quente", "resumo", "fontes",
               "lembrete_followup_dias", "resumo_diario", "resumo_semanal", "hora_resumo"]
 FILTROS_AJUSTAVEIS = ["cidades", "aceitar_remoto", "aceitar_hibrido", "excluir_se_titulo_contiver"]
 
@@ -488,7 +529,7 @@ def config_publica(c: dict) -> dict:
         "nota_minima": c.get("nota_minima", 50), "nota_quente": c.get("nota_quente", 85),
         "resumo": c.get("resumo", ""), "lembrete_followup_dias": c.get("lembrete_followup_dias", 7),
         "resumo_diario": c.get("resumo_diario", True), "resumo_semanal": c.get("resumo_semanal", True),
-        "hora_resumo": c.get("hora_resumo", 8),
+        "hora_resumo": c.get("hora_resumo", 8), "fontes": c.get("fontes") or ["gupy", "solides"],
         "filtros": {k: f.get(k) for k in FILTROS_AJUSTAVEIS},
     }
 
@@ -506,6 +547,7 @@ def registrar_vagas(painel: dict, matches: list, agora: datetime, total_lidas: i
             "empresa": empresa_da_vaga(v),
             "local": "Remoto" if eh_remota(v) else f"{v.get('city', '')}/{v.get('state', '')}".strip("/"),
             "modelo": v.get("workplaceType", ""),
+            "fonte": v.get("fonte", "Gupy"),
             "link": link_da_vaga(v),
             "nota": nota,
             "quente": nota >= quente,
@@ -597,7 +639,7 @@ def resumos(painel: dict, c: dict, agora: datetime) -> None:
     if c.get("resumo_diario", True) and enviados.get("diario") != hoje:
         ontem = (local - timedelta(days=1)).strftime("%Y-%m-%d")
         d = dias.get(ontem, {})
-        texto = (f"Ontem: {d.get('matches', 0)} vagas com match ({d.get('novas', 0)} novas na Gupy).\n"
+        texto = (f"Ontem: {d.get('matches', 0)} vagas com match ({d.get('novas', 0)} novas nos sites).\n"
                  f"Para ver no painel: {len(pendentes)}\n"
                  f"Candidaturas em andamento: {len(andamento)}")
         if proximas:
@@ -611,7 +653,7 @@ def resumos(painel: dict, c: dict, agora: datetime) -> None:
         n = sum(dias.get(x, {}).get("novas", 0) for x in ultimos)
         feitas = sum(1 for _, r in cand if (_quando(r.get("candidatura_em")) or agora) >= agora - timedelta(days=7))
         etapas = Counter(r.get("etapa", "enviada") for _, r in cand)
-        texto = (f"Últimos 7 dias: {m} vagas com match ({n} novas na Gupy) e {feitas} candidaturas feitas.\n"
+        texto = (f"Últimos 7 dias: {m} vagas com match ({n} novas nos sites) e {feitas} candidaturas feitas.\n"
                  f"Em andamento: {len(andamento)} · Entrevistas: {etapas['entrevista'] + etapas['final']} · "
                  f"Propostas: {etapas['proposta']}")
         if proximas:
@@ -636,13 +678,16 @@ def um_ciclo(cfg_base: dict, vocab_cv: set[str], simular: Path | None = None) ->
         for v in json.loads(simular.read_text(encoding="utf-8")).get("data", []):
             vagas[str(v["id"])] = v
     else:
+        fontes = cfg.get("fontes") or ["gupy", "solides"]
+        buscadores = [(n, f) for n, f in (("gupy", buscar_gupy), ("solides", buscar_solides)) if n in fontes]
         for termo in cfg.get("termos_de_busca") or cfg.get("cargos", []):
-            try:
-                for v in buscar_gupy(termo):
-                    vagas[str(v["id"])] = v
-            except Exception as e:
-                log(f"Erro numa busca: {e}" if DISCRETO else f"Erro buscando '{termo}': {e}")
-            time.sleep(1)  # gentil com o site
+            for nome, buscar in buscadores:
+                try:
+                    for v in buscar(termo):
+                        vagas[str(v["id"])] = v
+                except Exception as e:
+                    log(f"Erro numa busca ({nome}): {e}" if DISCRETO else f"Erro buscando '{termo}' em {nome}: {e}")
+                time.sleep(1)  # gentil com os sites
 
     novas = [v for k, v in vagas.items() if chave_vista(k) not in vistas]
     matches, cont, melhores = [], Counter(), []
@@ -674,7 +719,7 @@ def um_ciclo(cfg_base: dict, vocab_cv: set[str], simular: Path | None = None) ->
         eh_quente = nota >= quente
         titulo = f"{'🔥 Vaga quente' if eh_quente else 'Vaga'} {nota}% - {v.get('name', '')}"
         texto = (
-            f"{empresa_da_vaga(v)} - {local}\n"
+            f"{empresa_da_vaga(v)} - {local} · via {v.get('fonte', 'Gupy')}\n"
             f"{link_da_vaga(v)}\n"
             + "\n".join(f"- {m}" for m in motivos)
         )

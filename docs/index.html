@@ -359,6 +359,7 @@ function card(v) {
       ${etiqueta}
       <span class="tag tempo">${esc(ha(v.encontrada_em))}</span>
       ${v.local ? `<span class="tag">${esc(v.local)}</span>` : ""}
+      <span class="tag">${esc(v.fonte || "Gupy")}</span>
       ${MODELO[v.modelo] && v.local !== "Remoto" ? `<span class="tag">${MODELO[v.modelo]}</span>` : ""}
     </div>
     ${v.motivos?.length && st !== "candidatei" ? `<ul class="motivos">${v.motivos.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
@@ -430,7 +431,7 @@ function abrirMensagem(id, tipo) {
   tipo ||= r.status === "candidatei" && r.candidatura_em && (Date.now() - new Date(r.candidatura_em)) > 4 * 864e5 ? "followup" : "apresentacao";
   const resumo = (c.resumo || "").trim() || "experiência sólida na área";
   const textos = {
-    apresentacao: `Olá! Tudo bem?\n\nVi a vaga de ${v.titulo} na ${v.empresa.split(" · ")[0]} e ${r.status === "candidatei" ? "já me candidatei" : "tenho muito interesse"} pela Gupy. Tenho ${resumo}, e acredito que posso contribuir bastante com o time.\n\nFico à disposição para conversar. Obrigada!\n${nome}`,
+    apresentacao: `Olá! Tudo bem?\n\nVi a vaga de ${v.titulo} na ${v.empresa.split(" · ")[0]} e ${r.status === "candidatei" ? "já me candidatei" : "tenho muito interesse"} pela ${v.fonte || "Gupy"}. Tenho ${resumo}, e acredito que posso contribuir bastante com o time.\n\nFico à disposição para conversar. Obrigada!\n${nome}`,
     followup: `Olá! Tudo bem?\n\nMe candidatei para a vaga de ${v.titulo} na ${v.empresa.split(" · ")[0]}${r.candidatura_em ? ` no dia ${dataBR(r.candidatura_em)}` : ""} e gostaria de saber se há novidades sobre o processo. Continuo muito interessada e à disposição para uma conversa.\n\nObrigada!\n${nome}`,
   };
   const busca = encodeURIComponent(`recrutamento ${v.empresa.split(" · ")[0]}`);
@@ -466,6 +467,9 @@ function telaAjustes() {
     <label class="chk"><input type="checkbox" id="aj-hibrido" ${f.aceitar_hibrido !== false ? "checked" : ""}> Aceitar vagas híbridas</label>
     <label for="aj-excluir">Ignorar vagas com estas palavras no título <span class="ajuda">uma por linha</span></label>
     <textarea id="aj-excluir">${esc(linhasDe(f.excluir_se_titulo_contiver))}</textarea>
+    <label>Sites monitorados</label>
+    <label class="chk"><input type="checkbox" id="aj-f-gupy" ${(c.fontes || ["gupy", "solides"]).includes("gupy") ? "checked" : ""}> Gupy</label>
+    <label class="chk"><input type="checkbox" id="aj-f-solides" ${(c.fontes || ["gupy", "solides"]).includes("solides") ? "checked" : ""}> Sólides Vagas</label>
     <div class="dupla">
       <div><label for="aj-nota">Nota mínima</label><input type="number" id="aj-nota" min="0" max="100" value="${esc(c.nota_minima ?? 50)}"></div>
       <div><label for="aj-quente">Nota "vaga quente" 🔥</label><input type="number" id="aj-quente" min="0" max="100" value="${esc(c.nota_quente ?? 85)}"></div>
@@ -492,9 +496,11 @@ function salvarAjustes() {
     lembrete_followup_dias: num("aj-fu", 7), resumo_diario: document.getElementById("aj-diario").checked,
     resumo_semanal: document.getElementById("aj-semanal").checked, hora_resumo: Math.min(23, Math.max(0, num("aj-hora", 8))),
     resumo: document.getElementById("aj-resumo").value.trim(),
+    fontes: [["gupy", "aj-f-gupy"], ["solides", "aj-f-solides"]].filter(([, id]) => document.getElementById(id).checked).map(([k]) => k),
     filtros: { cidades: lista_("aj-cidades"), aceitar_remoto: document.getElementById("aj-remoto").checked,
                aceitar_hibrido: document.getElementById("aj-hibrido").checked, excluir_se_titulo_contiver: lista_("aj-excluir") },
   };
+  if (!dados.fontes.length) { document.getElementById("ajOk").textContent = "Escolha pelo menos um site."; return; }
   if (!dados.cargos.length) { document.getElementById("ajOk").textContent = "Coloque pelo menos um cargo."; return; }
   const t = Date.now(); estado.ajustes = { ...dados, _t: t };
   enfileirar({ t, tipo: "ajustes", dados });
@@ -570,7 +576,7 @@ function dashboard(g) {
   const top = campo => { const c = {}; for (const v of vagas) { const k = (v[campo] || "—").split(" · ")[0]; c[k] = (c[k] || 0) + 1; }
     return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5); };
   const media = vagas.length ? Math.round(vagas.reduce((s, v) => s + v.nota, 0) / vagas.length) : 0;
-  const nn = d => temNovas ? `<small>${contarNovas(d)} novas na Gupy</small>` : "";
+  const nn = d => temNovas ? `<small>${contarNovas(d)} novas nos sites</small>` : "";
   return `
     <div class="kpis">
       <div class="kpi"><span>Hoje</span><b>${contar(hoje)}</b><small>com match</small>${nn(hoje)}</div>
@@ -580,11 +586,11 @@ function dashboard(g) {
     ${g.novas.length ? `<button class="botao" data-iraba="novas" style="margin:0 0 12px">Ver ${g.novas.length} vaga${g.novas.length === 1 ? "" : "s"} para analisar →</button>` : ""}
     <section class="bloco">
       <h2>Vagas que apareceram</h2>
-      <div class="sub">Vagas que combinaram com o seu perfil${temNovas ? ", sobre o total de vagas novas lidas na Gupy" : ""}.</div>
+      <div class="sub">Vagas que combinaram com o seu perfil${temNovas ? ", sobre o total de vagas novas lidas nos sites" : ""}.</div>
       <div class="seg" id="seg">${[["dia", "Por dia"], ["semana", "Por semana"], ["mes", "Por mês"]].map(([k, t]) => `<button data-periodo="${k}" class="${periodo === k ? "ativo" : ""}">${t}</button>`).join("")}</div>
       ${temNovas ? `<div class="cab"><span></span><span></span><span>match</span><span>novas</span></div>` : ""}
       ${barras(linhas, temNovas)}
-      <div class="legenda"><span><i style="background:var(--brand)"></i>Vagas com match</span>${temNovas ? `<span>“novas” = total de vagas novas lidas na Gupy nos cargos buscados</span>` : ""}</div>
+      <div class="legenda"><span><i style="background:var(--brand)"></i>Vagas com match</span>${temNovas ? `<span>“novas” = total de vagas novas lidas nos sites nos cargos buscados</span>` : ""}</div>
     </section>
     <section class="bloco funil">
       <h2>Seu funil</h2>
@@ -593,6 +599,7 @@ function dashboard(g) {
       <div class="legenda"><span>Nota média das vagas: <b>${media}%</b></span><span>Em andamento: <b>${cand.length - etapa("nao_aprovada") - etapa("desisti") - etapa("contratada")}</b></span></div>
     </section>
     <section class="bloco"><h2>Empresas que mais aparecem</h2><ul class="top">${top("empresa").map(([k, q]) => `<li><span>${esc(k)}</span><b>${q}</b></li>`).join("") || "<li>Sem dados ainda</li>"}</ul></section>
+    <section class="bloco"><h2>De onde vêm as vagas</h2><ul class="top">${top("fonte").map(([k, q]) => `<li><span>${esc(k === "—" ? "Gupy" : k)}</span><b>${q}</b></li>`).join("") || "<li>Sem dados ainda</li>"}</ul></section>
     <section class="bloco"><h2>Cidades</h2><ul class="top">${top("local").map(([k, q]) => `<li><span>${esc(k)}</span><b>${q}</b></li>`).join("") || "<li>Sem dados ainda</li>"}</ul></section>`;
 }
 
