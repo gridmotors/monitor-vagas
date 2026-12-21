@@ -2,7 +2,7 @@ name: Monitor de vagas
 
 on:
   schedule:
-    - cron: "*/15 * * * *"   # a cada 15 min (o GitHub pode atrasar alguns minutos)
+    - cron: "7,22,37,52 * * * *"   # a cada 15 min, fora do minuto cheio (menos fila no GitHub)
   workflow_dispatch:          # botão "Run workflow" para rodar na hora
 
 permissions:
