@@ -363,7 +363,7 @@ def decifrar(pacote: dict, usuario: str, senha: str) -> dict:
     return json.loads(claro)
 
 
-def publicar_no_painel(matches: list, agora: datetime, total_lidas: int) -> None:
+def publicar_no_painel(matches: list, agora: datetime, total_lidas: int, total_novas: int = 0) -> None:
     """Grava as vagas com match em docs/dados.enc.json, criptografado com o login do painel."""
     usuario, senha = os.environ.get("PAINEL_USUARIO", "nicole"), os.environ.get("PAINEL_SENHA", "")
     if not senha:
@@ -398,6 +398,16 @@ def publicar_no_painel(matches: list, agora: datetime, total_lidas: int) -> None
     painel["vagas"] = sorted(painel["vagas"], key=lambda x: x["encontrada_em"], reverse=True)[:300]
     painel["atualizado_em"] = agora.isoformat()
     painel["ultima_leitura"] = total_lidas
+    # Estatística diária (horário de Brasília) para o dashboard.
+    from zoneinfo import ZoneInfo
+    dia = agora.astimezone(ZoneInfo("America/Sao_Paulo")).strftime("%Y-%m-%d")
+    dias = painel.setdefault("dias", {})
+    d = dias.setdefault(dia, {"novas": 0, "matches": 0, "verificacoes": 0})
+    d["novas"] += total_novas
+    d["matches"] += len(matches)
+    d["verificacoes"] += 1
+    for k in sorted(dias)[:-400]:  # guarda ~13 meses
+        del dias[k]
     ARQ_PAINEL.write_text(json.dumps(cifrar(painel, usuario, senha, sal)), encoding="utf-8")
 
 
@@ -458,7 +468,7 @@ def um_ciclo(cfg: dict, vocab_cv: set[str], simular: Path | None = None) -> int:
         avisar(cfg, "Mais vagas com match", f"Outras {len(matches) - maximo} vagas passaram da nota mínima.")
 
     salvar_vistas(vistas)
-    publicar_no_painel(matches, agora, len(vagas))
+    publicar_no_painel(matches, agora, len(vagas), len(novas))
     log(f"{len(vagas)} vagas lidas, {len(novas)} novas, {len(matches)} com match.")
     return len(matches)
 

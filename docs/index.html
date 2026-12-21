@@ -80,6 +80,50 @@
   #login .msg { color: var(--hot); font-size: 14px; min-height: 20px; margin-top: 12px; }
   .sair { background: none; border: 0; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; padding: 0; margin-left: 6px; }
   .oculto { display: none !important; }
+  .card .fav { position: absolute; top: 12px; right: 12px; width: 44px; height: 44px; border: 0; background: none;
+               font-size: 24px; line-height: 1; cursor: pointer; color: var(--muted); border-radius: 50%; }
+  .card .fav.on { color: #e0245e; }
+  .card .titulo { padding-right: 40px; }
+  .acoes .recusar { color: var(--hot); }
+  .cand { margin-top: 12px; padding: 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 14px; }
+  .cand .linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .cand select, .cand textarea { font-family: inherit; font-size: 16px; color: var(--ink); background: var(--card);
+               border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .cand select { flex: 1; min-width: 160px; }
+  .cand textarea { width: 100%; margin-top: 8px; min-height: 44px; resize: vertical; }
+  .etapa { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; color: #fff; }
+  .busca { width: 100%; font-family: inherit; font-size: 16px; padding: 11px 14px; border-radius: 12px; margin-bottom: 12px;
+           border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .ordem { display: flex; gap: 6px; margin: -4px 0 12px; font-size: 13px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+  .ordem button { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px;
+           padding: 5px 10px; font-family: inherit; font-size: 13px; cursor: pointer; }
+  .ordem button.ativo { color: var(--ink); border-color: var(--ink); }
+  /* dashboard */
+  .kpis { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; margin-bottom: 12px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .kpi b { display: block; font: 700 30px/1.1 Georgia, serif; color: var(--brand); }
+  .kpi span { font-size: 12px; color: var(--muted); }
+  .kpi small { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .bloco { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .bloco h2 { font: 700 18px/1.2 Georgia, serif; margin-bottom: 4px; }
+  .bloco .sub { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin-bottom: 12px; }
+  .seg button { border: 0; background: none; padding: 6px 14px; border-radius: 999px; font-family: inherit; font-size: 14px;
+               color: var(--muted); cursor: pointer; }
+  .seg button.ativo { background: var(--brand); color: var(--bg); font-weight: 600; }
+  .barra { display: grid; grid-template-columns: 64px minmax(0,1fr) 34px; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; }
+  .barra .trilho { height: 18px; background: var(--bg); border-radius: 6px; position: relative; overflow: hidden; }
+  .barra .t1 { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--brand-2) 28%, transparent); border-radius: 6px; }
+  .barra .t2 { position: absolute; inset: 4px auto 4px 0; background: var(--brand); border-radius: 4px; }
+  .barra .n { text-align: right; font-weight: 600; }
+  .barra.c4 { grid-template-columns: 56px minmax(0,1fr) 30px 44px; }
+  .barra .nv { text-align: right; color: var(--muted); font-size: 12px; }
+  .cab { display: grid; grid-template-columns: 56px minmax(0,1fr) 30px 44px; gap: 8px; font-size: 11px; color: var(--muted); text-align: right; }
+  .legenda { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 8px; flex-wrap: wrap; }
+  .legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .funil .barra { grid-template-columns: 104px minmax(0,1fr) 34px; }
+  .top li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; list-style: none; }
+  .top { padding: 0; }
   .dica { font-size: 13px; color: var(--muted); text-align: center; margin-top: 18px; }
 </style>
 </head>
@@ -108,22 +152,45 @@
   </div>
   <nav id="abas">
     <button data-aba="novas" class="ativo">Para ver<span class="qtd" id="q-novas"></span></button>
-    <button data-aba="candidatei">Candidatei<span class="qtd" id="q-candidatei"></span></button>
-    <button data-aba="descartadas">Descartadas<span class="qtd" id="q-descartadas"></span></button>
+    <button data-aba="favoritas">♥ Favoritas<span class="qtd" id="q-favoritas"></span></button>
+    <button data-aba="candidaturas">Candidaturas<span class="qtd" id="q-candidaturas"></span></button>
+    <button data-aba="recusadas">Recusadas<span class="qtd" id="q-recusadas"></span></button>
+    <button data-aba="painel">📊 Painel</button>
   </nav>
 </header>
 <main id="lista"></main>
 </div>
 
 <script>
-const CHAVE = "minhas-vagas-v1";
-let estado = { status: {}, ultimaVisita: null };
-try { estado = Object.assign(estado, JSON.parse(localStorage.getItem(CHAVE) || "{}")); } catch (e) {}
+// ---- estado guardado neste aparelho (favoritas, candidaturas, recusadas) ----
+const CHAVE = "minhas-vagas-v2";
+let estado = { vagas: {}, ultimaVisita: null };
+try {
+  const v2 = JSON.parse(localStorage.getItem(CHAVE) || "null");
+  if (v2) estado = Object.assign(estado, v2);
+  else {  // migra da versão anterior
+    const v1 = JSON.parse(localStorage.getItem("minhas-vagas-v1") || "null");
+    if (v1) {
+      estado.ultimaVisita = v1.ultimaVisita || null;
+      for (const [id, st] of Object.entries(v1.status || {}))
+        estado.vagas[id] = st === "candidatei" ? { status: "candidatei", etapa: "enviada", candidatura_em: new Date().toISOString() }
+                                               : { status: "recusada", recusada_em: new Date().toISOString() };
+    }
+  }
+} catch (e) {}
 const salvar = () => { try { localStorage.setItem(CHAVE, JSON.stringify(estado)); } catch (e) {} };
 
-let vagas = [], aba = "novas", visitaAnterior = estado.ultimaVisita;
+let vagas = [], dias = {}, aba = "novas", visitaAnterior = estado.ultimaVisita, busca = "", ordem = "recentes", periodo = "dia";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const reg = id => (estado.vagas[id] ||= {});
+const MODELO = { remote: "Remoto", hybrid: "Híbrido", "on-site": "Presencial" };
+const ETAPAS = {
+  enviada: ["Candidatura enviada", "#6b716d"], triagem: ["Em triagem / testes", "#b98a1d"],
+  entrevista: ["Entrevista", "#1f6f68"], final: ["Etapa final", "#0f3d3e"],
+  proposta: ["Proposta recebida", "#2e7d4f"], contratada: ["Contratada! 🎉", "#2e7d4f"],
+  nao_aprovada: ["Não aprovada", "#d9572b"], desisti: ["Desisti", "#6b716d"],
+};
 
 function ha(iso) {
   if (!iso) return "";
@@ -135,20 +202,46 @@ function ha(iso) {
   const d = Math.round(h / 24);
   return d === 1 ? "ontem" : `há ${d} dias`;
 }
-
+const dataBR = iso => iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" }) : "";
 function cor(n) { return n >= 80 ? "var(--ok)" : n >= 65 ? "var(--brand-2)" : "var(--warn)"; }
 
-const MODELO = { remote: "Remoto", hybrid: "Híbrido", "on-site": "Presencial" };
+// guarda uma cópia da vaga junto com a marcação, para o histórico não sumir
+function marcar(id, campos) {
+  const v = vagas.find(x => x.id === id), r = reg(id);
+  if (v) r.vaga = { id: v.id, titulo: v.titulo, empresa: v.empresa, local: v.local, modelo: v.modelo, link: v.link, nota: v.nota, motivos: v.motivos, encontrada_em: v.encontrada_em };
+  Object.assign(r, campos);
+}
+
+// junta as vagas do servidor com as marcadas aqui que já saíram da lista
+function todas() {
+  const ids = new Set(vagas.map(v => v.id));
+  const extras = Object.entries(estado.vagas).filter(([id, r]) => !ids.has(id) && r.vaga).map(([, r]) => r.vaga);
+  return vagas.concat(extras);
+}
 
 function card(v) {
-  const st = estado.status[v.id];
-  const nova = !st && visitaAnterior && v.encontrada_em > visitaAnterior;
-  const acoes = aba === "novas"
-    ? `<button data-acao="descartadas" data-id="${esc(v.id)}">Descartar</button>
-       <button data-acao="candidatei" data-id="${esc(v.id)}">Candidatei</button>`
-    : `<button data-acao="desfazer" data-id="${esc(v.id)}">Voltar</button>`;
+  const r = estado.vagas[v.id] || {}, st = r.status || "nova";
+  const nova = st === "nova" && visitaAnterior && v.encontrada_em > visitaAnterior;
+  let acoes, extra = "";
+  if (st === "candidatei") {
+    acoes = `<button data-acao="desfazer" data-id="${esc(v.id)}">Desfazer</button>`;
+    const opts = Object.entries(ETAPAS).map(([k, [t]]) => `<option value="${k}"${(r.etapa || "enviada") === k ? " selected" : ""}>${t}</option>`).join("");
+    extra = `<div class="cand">
+      <div class="linha"><span>Candidatura em <b>${esc(dataBR(r.candidatura_em))}</b></span>
+        <select data-etapa="${esc(v.id)}" aria-label="Etapa do processo">${opts}</select></div>
+      <textarea data-obs="${esc(v.id)}" placeholder="Anotações (recrutador, data da entrevista, salário…)">${esc(r.obs || "")}</textarea>
+    </div>`;
+  } else if (st === "recusada") {
+    acoes = `<button data-acao="desfazer" data-id="${esc(v.id)}">Restaurar</button>`;
+  } else {
+    acoes = `<button class="recusar" data-acao="recusar" data-id="${esc(v.id)}">Recusar</button>
+             <button data-acao="candidatei" data-id="${esc(v.id)}">Candidatei</button>`;
+  }
+  const etiqueta = st === "candidatei" ? `<span class="etapa" style="background:${ETAPAS[r.etapa || "enviada"][1]}">${ETAPAS[r.etapa || "enviada"][0]}</span>`
+                 : st === "recusada" ? `<span class="tag">Recusada em ${esc(dataBR(r.recusada_em))}</span>` : "";
   return `
   <article class="card${nova ? " nova" : ""}">
+    <button class="fav${r.fav ? " on" : ""}" data-fav="${esc(v.id)}" aria-label="${r.fav ? "Remover dos favoritos" : "Favoritar"}">${r.fav ? "♥" : "♡"}</button>
     <div class="linha1">
       <div class="nota" style="background:${cor(v.nota)}"><div>${v.nota}<small>MATCH</small></div></div>
       <div>
@@ -157,11 +250,13 @@ function card(v) {
       </div>
     </div>
     <div class="meta">
+      ${etiqueta}
       <span class="tag tempo">${esc(ha(v.encontrada_em))}</span>
       ${v.local ? `<span class="tag">${esc(v.local)}</span>` : ""}
       ${MODELO[v.modelo] && v.local !== "Remoto" ? `<span class="tag">${MODELO[v.modelo]}</span>` : ""}
     </div>
-    ${v.motivos?.length ? `<ul class="motivos">${v.motivos.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+    ${v.motivos?.length && st !== "candidatei" ? `<ul class="motivos">${v.motivos.map(m => `<li>${esc(m)}</li>`).join("")}</ul>` : ""}
+    ${extra}
     <div class="acoes">
       <a class="abrir" href="${esc(v.link)}" target="_blank" rel="noopener">Abrir vaga</a>
       ${acoes}
@@ -169,23 +264,128 @@ function card(v) {
   </article>`;
 }
 
+function grupos() {
+  const g = { novas: [], favoritas: [], candidaturas: [], recusadas: [] };
+  for (const v of todas()) {
+    const r = estado.vagas[v.id] || {};
+    if (r.fav) g.favoritas.push(v);
+    if (r.status === "candidatei") g.candidaturas.push(v);
+    else if (r.status === "recusada") g.recusadas.push(v);
+    else if (vagas.some(x => x.id === v.id)) g.novas.push(v);
+  }
+  return g;
+}
+
+function ordenar(lista) {
+  const k = { recentes: v => v.encontrada_em || "", nota: v => String(v.nota).padStart(3, "0"),
+              candidatura: v => (estado.vagas[v.id] || {}).candidatura_em || "" }[ordem] || (v => v.encontrada_em || "");
+  return [...lista].sort((a, b) => k(b).localeCompare(k(a)));
+}
+
 function render() {
-  const grupos = { novas: [], candidatei: [], descartadas: [] };
-  for (const v of vagas) grupos[estado.status[v.id] || "novas"].push(v);
-  for (const k in grupos) document.getElementById("q-" + k).textContent = grupos[k].length ? ` ${grupos[k].length}` : "";
-  const itens = grupos[aba];
+  const g = grupos();
+  for (const k in g) document.getElementById("q-" + k).textContent = g[k].length ? ` ${g[k].length}` : "";
   const lista = document.getElementById("lista");
+  if (aba === "painel") { lista.innerHTML = dashboard(g); return; }
+  const termo = busca.trim().toLowerCase();
+  let itens = g[aba];
+  if (termo) itens = itens.filter(v => `${v.titulo} ${v.empresa} ${v.local}`.toLowerCase().includes(termo));
+  itens = ordenar(itens);
+  const ordens = [["recentes", "Mais recentes"], ["nota", "Maior nota"]].concat(aba === "candidaturas" ? [["candidatura", "Data da candidatura"]] : []);
+  const topo = `<input class="busca" id="busca" type="search" placeholder="Buscar por cargo, empresa ou cidade" value="${esc(busca)}">
+    <div class="ordem">Ordenar: ${ordens.map(([k, t]) => `<button data-ordem="${k}" class="${ordem === k ? "ativo" : ""}">${t}</button>`).join("")}</div>`;
   if (!itens.length) {
     const msg = {
       novas: ["Nenhuma vaga pendente", "Assim que aparecer uma vaga que combina com você, ela surge aqui e no seu celular."],
-      candidatei: ["Nenhuma candidatura marcada", "Toque em “Candidatei” numa vaga para acompanhar aqui."],
-      descartadas: ["Nada descartado", "Vagas que você descartar ficam guardadas aqui."],
+      favoritas: ["Nenhuma favorita", "Toque no ♡ de uma vaga para guardar aqui."],
+      candidaturas: ["Nenhuma candidatura ainda", "Toque em “Candidatei” numa vaga para acompanhar o processo aqui."],
+      recusadas: ["Nenhuma vaga recusada", "Vagas que você recusar ficam guardadas aqui e podem ser restauradas."],
     }[aba];
-    lista.innerHTML = `<div class="vazio"><strong>${msg[0]}</strong>${msg[1]}</div>`;
-    return;
+    lista.innerHTML = topo + `<div class="vazio"><strong>${termo ? "Nada encontrado" : msg[0]}</strong>${termo ? "Tente outra palavra." : msg[1]}</div>`;
+  } else {
+    lista.innerHTML = topo + itens.map(card).join("") +
+      `<p class="dica">Dica: no Safari/Chrome, use “Adicionar à Tela de Início” para abrir como app.</p>`;
   }
-  lista.innerHTML = itens.map(card).join("") +
-    `<p class="dica">Dica: no Safari/Chrome, use “Adicionar à Tela de Início” para abrir como app.</p>`;
+  const campo = document.getElementById("busca");
+  campo.addEventListener("input", e => { busca = e.target.value; const pos = e.target.selectionStart; render();
+    const c = document.getElementById("busca"); c.focus(); c.setSelectionRange(pos, pos); });
+}
+
+// ---- dashboard ----
+const dia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function inicioSemana(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+const chaveMes = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
+function series() {
+  // matches (vagas que combinaram) por dia local, a partir das próprias vagas; "novas" vem das estatísticas do robô
+  const porDia = {};
+  for (const v of vagas) { const k = dia(new Date(v.encontrada_em)); porDia[k] = (porDia[k] || 0) + 1; }
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const linhas = [];
+  if (periodo === "dia") {
+    for (let i = 13; i >= 0; i--) { const d = new Date(hoje); d.setDate(d.getDate() - i); const k = dia(d);
+      linhas.push([i === 0 ? "Hoje" : `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`, porDia[k] || 0, dias[k]?.novas || 0]); }
+  } else if (periodo === "semana") {
+    const s0 = inicioSemana(hoje);
+    for (let i = 7; i >= 0; i--) { const ini = new Date(s0); ini.setDate(ini.getDate() - 7 * i); let m = 0, n = 0;
+      for (let j = 0; j < 7; j++) { const d = new Date(ini); d.setDate(d.getDate() + j); const k = dia(d); m += porDia[k] || 0; n += dias[k]?.novas || 0; }
+      linhas.push([i === 0 ? "Esta" : `${String(ini.getDate()).padStart(2, "0")}/${String(ini.getMonth() + 1).padStart(2, "0")}`, m, n]); }
+  } else {
+    for (let i = 5; i >= 0; i--) { const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1); const km = chaveMes(d); let m = 0, n = 0;
+      for (const [k, q] of Object.entries(porDia)) if (k.startsWith(km)) m += q;
+      for (const [k, q] of Object.entries(dias)) if (k.startsWith(km)) n += q.novas || 0;
+      linhas.push([`${MESES[d.getMonth()]}/${String(d.getFullYear()).slice(2)}`, m, n]); }
+  }
+  return linhas;
+}
+
+function contar(desde) { return vagas.filter(v => new Date(v.encontrada_em) >= desde).length; }
+function contarNovas(desde) { let n = 0; for (const [k, q] of Object.entries(dias)) if (k >= dia(desde)) n += q.novas || 0; return n; }
+
+function barras(linhas, comNovas) {
+  const max = Math.max(1, ...linhas.map(l => l[1]));
+  return linhas.map(([rot, m, n]) => `<div class="barra${comNovas ? " c4" : ""}"><span>${esc(rot)}</span><div class="trilho">
+    <div class="t2" style="width:${(m / max) * 100}%;inset:0 auto 0 0;border-radius:6px"></div></div><span class="n">${m}</span>
+    ${comNovas ? `<span class="nv">${n}</span>` : ""}</div>`).join("");
+}
+
+function dashboard(g) {
+  const agora = new Date(), hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+  const semana = inicioSemana(hoje), mes = new Date(hoje.getFullYear(), hoje.getMonth(), 1);
+  const temNovas = Object.keys(dias).length > 0;
+  const linhas = series();
+  const cand = g.candidaturas, etapa = e => cand.filter(v => (estado.vagas[v.id] || {}).etapa === e).length;
+  const entrevistas = cand.filter(v => ["entrevista", "final", "proposta", "contratada"].includes((estado.vagas[v.id] || {}).etapa)).length;
+  const propostas = cand.filter(v => ["proposta", "contratada"].includes((estado.vagas[v.id] || {}).etapa)).length;
+  const funil = [["Encontradas", vagas.length], ["Favoritas", g.favoritas.length], ["Candidaturas", cand.length], ["Entrevistas", entrevistas], ["Propostas", propostas]];
+  const maxF = Math.max(1, ...funil.map(f => f[1]));
+  const top = campo => { const c = {}; for (const v of vagas) { const k = (v[campo] || "—").split(" · ")[0]; c[k] = (c[k] || 0) + 1; }
+    return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 5); };
+  const media = vagas.length ? Math.round(vagas.reduce((s, v) => s + v.nota, 0) / vagas.length) : 0;
+  const nn = d => temNovas ? `<small>${contarNovas(d)} novas na Gupy</small>` : "";
+  return `
+    <div class="kpis">
+      <div class="kpi"><span>Hoje</span><b>${contar(hoje)}</b><small>com match</small>${nn(hoje)}</div>
+      <div class="kpi"><span>Esta semana</span><b>${contar(semana)}</b><small>com match</small>${nn(semana)}</div>
+      <div class="kpi"><span>Este mês</span><b>${contar(mes)}</b><small>com match</small>${nn(mes)}</div>
+    </div>
+    <section class="bloco">
+      <h2>Vagas que apareceram</h2>
+      <div class="sub">Vagas que combinaram com o seu perfil${temNovas ? ", sobre o total de vagas novas lidas na Gupy" : ""}.</div>
+      <div class="seg" id="seg">${[["dia", "Por dia"], ["semana", "Por semana"], ["mes", "Por mês"]].map(([k, t]) => `<button data-periodo="${k}" class="${periodo === k ? "ativo" : ""}">${t}</button>`).join("")}</div>
+      ${temNovas ? `<div class="cab"><span></span><span></span><span>match</span><span>novas</span></div>` : ""}
+      ${barras(linhas, temNovas)}
+      <div class="legenda"><span><i style="background:var(--brand)"></i>Vagas com match</span>${temNovas ? `<span>“novas” = total de vagas novas lidas na Gupy nos cargos buscados</span>` : ""}</div>
+    </section>
+    <section class="bloco funil">
+      <h2>Seu funil</h2>
+      <div class="sub">Do que apareceu até as propostas.</div>
+      ${funil.map(([t, q]) => `<div class="barra"><span>${t}</span><div class="trilho"><div class="t2" style="width:${(q / maxF) * 100}%;inset:0 auto 0 0;border-radius:6px"></div></div><span class="n">${q}</span></div>`).join("")}
+      <div class="legenda"><span>Nota média das vagas: <b>${media}%</b></span><span>Em andamento: <b>${cand.length - etapa("nao_aprovada") - etapa("desisti") - etapa("contratada")}</b></span></div>
+    </section>
+    <section class="bloco"><h2>Empresas que mais aparecem</h2><ul class="top">${top("empresa").map(([k, q]) => `<li><span>${esc(k)}</span><b>${q}</b></li>`).join("") || "<li>Sem dados ainda</li>"}</ul></section>
+    <section class="bloco"><h2>Cidades</h2><ul class="top">${top("local").map(([k, q]) => `<li><span>${esc(k)}</span><b>${q}</b></li>`).join("") || "<li>Sem dados ainda</li>"}</ul></section>`;
 }
 
 // ---- login e criptografia (AES-GCM com chave PBKDF2 do usuário+senha) ----
@@ -256,6 +456,7 @@ document.getElementById("formLogin").addEventListener("submit", async e => {
 
 function exibir(dados) {
   vagas = (dados.vagas || []).sort((a, b) => (b.encontrada_em || "").localeCompare(a.encontrada_em || ""));
+  dias = dados.dias || {};
   document.getElementById("status").innerHTML =
     `Verificado <b>${esc(ha(dados.atualizado_em))}</b> · ${vagas.length} vaga${vagas.length === 1 ? "" : "s"} com match` +
     `<button class="sair" id="btnSair">Sair</button>`;
@@ -286,16 +487,30 @@ async function carregar() {
 
 document.getElementById("abas").addEventListener("click", e => {
   const b = e.target.closest("button[data-aba]"); if (!b) return;
-  aba = b.dataset.aba;
+  aba = b.dataset.aba; busca = ""; ordem = aba === "candidaturas" ? "candidatura" : "recentes";
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("ativo", x === b));
   render(); window.scrollTo({ top: 0 });
 });
 
 document.getElementById("lista").addEventListener("click", e => {
+  const fav = e.target.closest("button[data-fav]");
+  if (fav) { const id = fav.dataset.fav; marcar(id, { fav: !(estado.vagas[id] || {}).fav }); salvar(); render(); return; }
+  const o = e.target.closest("button[data-ordem]"); if (o) { ordem = o.dataset.ordem; render(); return; }
+  const p = e.target.closest("button[data-periodo]"); if (p) { periodo = p.dataset.periodo; render(); return; }
   const b = e.target.closest("button[data-acao]"); if (!b) return;
-  if (b.dataset.acao === "desfazer") delete estado.status[b.dataset.id];
-  else estado.status[b.dataset.id] = b.dataset.acao;
+  const id = b.dataset.id, agora = new Date().toISOString();
+  if (b.dataset.acao === "candidatei") marcar(id, { status: "candidatei", etapa: "enviada", candidatura_em: agora });
+  else if (b.dataset.acao === "recusar") marcar(id, { status: "recusada", recusada_em: agora });
+  else { const r = reg(id); delete r.status; delete r.etapa; delete r.candidatura_em; delete r.recusada_em; }
   salvar(); render();
+});
+document.getElementById("lista").addEventListener("change", e => {
+  const s = e.target.closest("select[data-etapa]");
+  if (s) { reg(s.dataset.etapa).etapa = s.value; salvar(); render(); }
+});
+document.getElementById("lista").addEventListener("input", e => {
+  const t = e.target.closest("textarea[data-obs]");
+  if (t) { reg(t.dataset.obs).obs = t.value; salvar(); }
 });
 
 document.getElementById("btnAtualizar").addEventListener("click", carregar);
